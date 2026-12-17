@@ -252,7 +252,7 @@ object FontHelper {
                 lower.startsWith("athletic") ||
                 lower in setOf(
                     "gendy", "graceful", "kreativ", "hanora regular",
-                    "harbor nebula", "vantgard", "vanguard valor",
+                    "harbor nebula", "vantgard",
                     "glance", "boone", "canis major", "six fence", "quick zip"
                 ) -> FontCategory.MODERN
             else -> FontCategory.DISPLAY

@@ -18,7 +18,7 @@
 
 <br/>
 
-[**Download**](#download) · [**Features**](#features) · [**Tech Stack**](#tech-stack) · [**Build**](#build) · [**License**](#license)
+[**Download**](#download) · [**Features**](#features) · [**Discussions**](https://github.com/dipesht16/Rift/discussions) · [**Tech Stack**](#tech-stack) · [**Build**](#build) · [**License**](#license)
 
 </div>
 
@@ -26,8 +26,15 @@
 
 <div align="center">
 
-<!-- Add your banner/screenshots image as Banner.png in the repo root -->
-<!-- <img src="Banner.png" alt="Rift Walls banner" width="100%" /> -->
+<!-- Visual Showcase: Add your 3 screenshots to docs/screenshots/ and uncomment this table
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/liquid-glass-clock.png" alt="Liquid Glass Clock" width="240" /><br/><sub><b>Liquid Glass Clock</b></sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/studio-editor.png" alt="Studio Depth Editor" width="240" /><br/><sub><b>Studio Depth Editor</b></sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/live-preview.png" alt="Live Preview" width="240" /><br/><sub><b>Live Preview</b></sub></td>
+  </tr>
+</table>
+-->
 
 <h1><a id="features"></a>Features</h1>
 
@@ -71,8 +78,10 @@
 <h1><a id="download"></a>Download</h1>
 
 <a href="https://github.com/dipesht16/Rift/releases" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Download for Android" height="55"/></a>
+&nbsp;
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/dipesht16/Rift" target="_blank" rel="noopener noreferrer"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="55"/></a>
 
-Grab the latest signed APK for your device architecture (`arm64-v8a`, `armeabi-v7a`, `x86_64`, or `universal`) from the [Releases](https://github.com/dipesht16/Rift/releases) page. Sideloading requires enabling **"Install unknown apps"** for your browser or installer.
+Grab the latest signed APK for your device architecture (`arm64-v8a`, `armeabi-v7a`, `x86_64`, or `universal`) from the [Releases](https://github.com/dipesht16/Rift/releases) page, or add Rift to **Obtainium** for automatic GitHub release tracking. Sideloading requires enabling **"Install unknown apps"** for your browser or installer.
 
 </div>
 
