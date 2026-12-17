@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
@@ -67,6 +68,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,6 +111,7 @@ import com.dipesht16.riftwalls.service.DepthWallpaperService
 import com.dipesht16.riftwalls.ui.components.DateSettingsTabContent
 import com.dipesht16.riftwalls.ui.components.DateTabContent
 import com.dipesht16.riftwalls.ui.components.DepthSliderRow
+import com.dipesht16.riftwalls.ui.components.FontFamilyPickerSection
 import com.dipesht16.riftwalls.ui.components.LiquidGlassAlertDialog
 import com.dipesht16.riftwalls.ui.components.LiquidGlassIconButton
 import com.dipesht16.riftwalls.ui.components.LiquidGlassPillBar
@@ -166,15 +169,18 @@ fun StudioScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showBatteryOptDialog by remember { mutableStateOf(false) }
-    var selectedTabIndex by remember { mutableIntStateOf(0) }
+    var showUpdateSavedDialog by remember { mutableStateOf(false) }
+    var savedProjectId by rememberSaveable { mutableStateOf(existingProject?.id) }
+    var savedProjectRecord by remember { mutableStateOf(existingProject) }
+    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         SegmentationService.ensureModelDownloaded(context) { downloading ->
             isDownloadingModel = downloading
         }
     }
-    val initialData = remember { wallpaperData }
-    val initialConfig = remember { wallpaperConfig }
+    var initialData by remember { mutableStateOf(wallpaperData) }
+    var initialConfig by remember { mutableStateOf(wallpaperConfig) }
     val hasUnsavedChanges = wallpaperData != initialData || wallpaperConfig != initialConfig
     val backdrop = rememberLayerBackdrop()
     val tabScrollState = rememberScrollState()
@@ -262,7 +268,7 @@ fun StudioScreen(
 
     BackHandler { handleBack() }
 
-    fun saveProject() {
+    fun persistProject(isUpdate: Boolean) {
         if (!hasImage || isLoading || isSaving) return
         scope.launch {
             isSaving = true
@@ -278,28 +284,62 @@ fun StudioScreen(
                 val now = System.currentTimeMillis()
                 val cal = Calendar.getInstance()
                 val defaultName = "Wallpaper ${cal.get(Calendar.DAY_OF_MONTH)}/${cal.get(Calendar.MONTH) + 1}"
+                val prev = savedProjectRecord
                 val project = WallpaperProject(
-                    id = existingProject?.id ?: UUID.randomUUID().toString(),
-                    name = existingProject?.name ?: defaultName,
-                    createdAtMillis = existingProject?.createdAtMillis ?: now,
+                    id = savedProjectId ?: prev?.id ?: UUID.randomUUID().toString(),
+                    name = prev?.name ?: defaultName,
+                    createdAtMillis = prev?.createdAtMillis ?: now,
                     modifiedAtMillis = now,
-                    thumbnailPath = thumbPath ?: existingProject?.thumbnailPath,
-                    isActive = existingProject?.isActive ?: false,
+                    thumbnailPath = thumbPath ?: prev?.thumbnailPath,
+                    isActive = prev?.isActive ?: false,
                     originalImagePath = wallpaperData.originalImagePath,
                     foregroundImagePath = wallpaperData.foregroundImagePath,
                     configJson = WallpaperProject.encodeConfig(wallpaperConfig)
                 )
                 repo.saveProject(project)
+                savedProjectId = project.id
+                savedProjectRecord = project
+                initialData = wallpaperData
+                initialConfig = wallpaperConfig
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 isSaving = false
                 onProjectSaved()
-                snackbarHostState.showSnackbar("âœ“  Project saved")
-                delay(500)
-                onBack()
+                snackbarHostState.showSnackbar(
+                    if (isUpdate) "\u2713  Project updated" else "\u2713  Project saved"
+                )
             } catch (e: Exception) {
                 isSaving = false
                 snackbarHostState.showSnackbar("Save failed: ${e.message}")
             }
+        }
+    }
+
+    fun unsaveProject() {
+        val idToDelete = savedProjectId ?: return
+        if (isLoading || isSaving) return
+        scope.launch {
+            isSaving = true
+            try {
+                repo.deleteProject(idToDelete)
+                savedProjectId = null
+                savedProjectRecord = null
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                isSaving = false
+                onProjectSaved()
+                snackbarHostState.showSnackbar("Project unsaved")
+            } catch (e: Exception) {
+                isSaving = false
+                snackbarHostState.showSnackbar("Unsave failed: ${e.message}")
+            }
+        }
+    }
+
+    fun onBookmarkClick() {
+        if (!hasImage || isLoading || isSaving) return
+        when {
+            savedProjectId == null -> persistProject(isUpdate = false)
+            hasUnsavedChanges -> showUpdateSavedDialog = true
+            else -> unsaveProject()
         }
     }
 
@@ -354,7 +394,27 @@ fun StudioScreen(
     ) {
     Scaffold(
         containerColor = AppColors.PrimaryBg,
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.navigationBarsPadding()
+            ) { data ->
+                val pillShape = RoundedCornerShape(50)
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                        .liquidGlass(backdrop = backdrop, shape = pillShape, useOpticalLens = true)
+                        .padding(horizontal = 18.dp, vertical = 11.dp)
+                ) {
+                    Text(
+                        text = data.visuals.message,
+                        color = AppColors.TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
     ) { _ ->
         Box(
             modifier = Modifier.fillMaxSize()
@@ -462,7 +522,7 @@ fun StudioScreen(
                     ) {
                         IconButton(
                             enabled = !isLoading && !isSaving && hasImage,
-                            onClick = { saveProject() },
+                            onClick = { onBookmarkClick() },
                             modifier = Modifier.size(36.dp)
                         ) {
                             if (isSaving) {
@@ -472,10 +532,15 @@ fun StudioScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                             } else {
+                                val isSaved = savedProjectId != null
                                 Icon(
-                                    Icons.Rounded.BookmarkBorder,
-                                    contentDescription = "Save Project",
-                                    tint = if (hasImage) Color.White else Color.White.copy(alpha = 0.35f),
+                                    imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    contentDescription = if (isSaved) "Saved Project" else "Save Project",
+                                    tint = when {
+                                        !hasImage -> Color.White.copy(alpha = 0.35f)
+                                        isSaved -> AppColors.AccentGold
+                                        else -> Color.White
+                                    },
                                     modifier = Modifier.size(21.dp)
                                 )
                             }
@@ -858,6 +923,33 @@ fun StudioScreen(
             }
         }
     }
+
+    if (showUpdateSavedDialog) {
+        LiquidGlassAlertDialog(
+            onDismissRequest = { showUpdateSavedDialog = false },
+            title = { Text("Update Project?", color = AppColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Do you want to apply the changes in project?",
+                    color = AppColors.TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showUpdateSavedDialog = false
+                        persistProject(isUpdate = true)
+                    }
+                ) {
+                    Text("Update", color = AppColors.AccentGold, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUpdateSavedDialog = false }) {
+                    Text("Cancel", color = AppColors.TextSecondary)
+                }
+            }
+        )
     }
 
     if (showDiscardDialog) {
@@ -894,15 +986,25 @@ fun StudioScreen(
             title = { Text("No Subject Detected", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "ML Kit could not detect a clear foreground subject in this photo. " +
-                        "You can still use it as a standard wallpaper, but the depth effect will not be available. " +
-                        "Try selecting an image with a person, animal, or prominent object.",
+                    "Auto-detection didn't find a clear foreground subject in this photo. You can still create a custom depth cutout manually:\n\n" +
+                        "\u2022 Tap Refine Mask (brush icon below the preview)\n" +
+                        "\u2022 Use Circle to loop around any object, or Brush with the magnifier to paint your cutout",
                     color = AppColors.TextSecondary
                 )
             },
             confirmButton = {
+                TextButton(
+                    onClick = {
+                        showNoSubjectDialog = false
+                        onOpenMaskEditor()
+                    }
+                ) {
+                    Text("Refine Mask", color = AppColors.AccentGold, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
                 TextButton(onClick = { showNoSubjectDialog = false }) {
-                    Text("OK", color = AppColors.AccentGold, fontWeight = FontWeight.Bold)
+                    Text("Later", color = AppColors.TextSecondary)
                 }
             }
         )
@@ -987,6 +1089,7 @@ fun StudioScreen(
             }
         )
     }
+    }
 }
 
 @Composable
@@ -1051,23 +1154,7 @@ private fun TypographyTabContent(
     isEnabled: Boolean,
     onConfigChanged: (WallpaperConfig) -> Unit
 ) {
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val catalog = remember { FontHelper.getFontCatalog(context) }
-    var favoriteIds by remember { mutableStateOf(FontHelper.getFavoriteFontIds(context)) }
-    var selectedCategory by remember { mutableStateOf(FontCategory.ALL) }
-    val filteredFamilies = remember(catalog, selectedCategory, favoriteIds) {
-        when (selectedCategory) {
-            FontCategory.ALL -> catalog
-            FontCategory.FAVORITES -> catalog.filter { group ->
-                group.variants.any { it.id in favoriteIds }
-            }
-            else -> catalog.filter { it.category == selectedCategory }
-        }
-    }
-    val selectedFamilyGroup = remember(catalog, config.fontFamily) {
-        catalog.firstOrNull { group -> group.variants.any { it.id == config.fontFamily } }
-    }
 
     Column(
         modifier = Modifier
@@ -1075,182 +1162,15 @@ private fun TypographyTabContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        StudioSectionHeader(
+        FontFamilyPickerSection(
             title = "Font Family",
+            selectedFontId = config.fontFamily,
+            previewText = "12 : 30",
+            previewFontSizeSp = 22f,
             isEnabled = isEnabled,
-            onReset = { onConfigChanged(config.copy(fontFamily = "Roboto")) }
+            onReset = { onConfigChanged(config.copy(fontFamily = "Roboto")) },
+            onFontSelected = { onConfigChanged(config.copy(fontFamily = it)) }
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(end = 8.dp)
-        ) {
-            items(FontCategory.entries) { category ->
-                val isCatSelected = selectedCategory == category
-                Box(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .then(
-                            if (category == FontCategory.FAVORITES) Modifier.width(44.dp) else Modifier
-                        )
-                        .alpha(if (isEnabled) 1f else 0.5f)
-                        .liquidGlass(
-                            shape = RoundedCornerShape(50),
-                            isSelected = isCatSelected
-                        )
-                        .clickable(enabled = isEnabled) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedCategory = category
-                        }
-                        .padding(horizontal = if (category == FontCategory.FAVORITES) 0.dp else 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (category == FontCategory.FAVORITES) {
-                        Icon(
-                            imageVector = if (isCatSelected || favoriteIds.isNotEmpty()) {
-                                Icons.Rounded.Favorite
-                            } else {
-                                Icons.Rounded.FavoriteBorder
-                            },
-                            contentDescription = "Favorites",
-                            tint = when {
-                                isCatSelected -> Color(0xFFFF4D6D)
-                                favoriteIds.isNotEmpty() -> Color(0xFFFF4D6D).copy(alpha = 0.88f)
-                                else -> AppColors.TextSecondary
-                            },
-                            modifier = Modifier.size(18.dp)
-                        )
-                    } else {
-                        Text(
-                            text = category.label,
-                            color = if (isCatSelected) AppColors.AccentGold else AppColors.TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = if (isCatSelected) FontWeight.SemiBold else FontWeight.Medium
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        if (filteredFamilies.isEmpty() && selectedCategory == FontCategory.FAVORITES) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(70.dp)
-                    .liquidGlass(shape = RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Tap the heart on any font to save it here",
-                    color = AppColors.TextSecondary,
-                    fontSize = 12.sp
-                )
-            }
-        } else {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(end = 8.dp)
-            ) {
-                items(filteredFamilies, key = { it.familyName }) { group ->
-                    val activeVariant = group.variants.firstOrNull { it.id == config.fontFamily }
-                        ?: group.variants.firstOrNull { it.id in favoriteIds }
-                        ?: group.defaultVariant
-                    val isSelected = group.variants.any { it.id == config.fontFamily }
-                    val isFav = group.variants.any { it.id in favoriteIds }
-                    val fontFamily = remember(activeVariant.id) {
-                        FontHelper.getComposeFontFamily(context, activeVariant.id)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(108.dp)
-                            .height(70.dp)
-                            .alpha(if (isEnabled) 1f else 0.5f)
-                            .liquidGlass(
-                                shape = RoundedCornerShape(14.dp),
-                                isSelected = isSelected
-                            )
-                            .clickable(enabled = isEnabled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onConfigChanged(config.copy(fontFamily = activeVariant.id))
-                            }
-                    ) {
-                        Text(
-                            text = "12 : 30",
-                            color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
-                            fontSize = 22.sp,
-                            maxLines = 1,
-                            fontFamily = fontFamily,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = 6.dp)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .clip(CircleShape)
-                                .clickable(enabled = isEnabled) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    favoriteIds = FontHelper.toggleFavoriteFamily(
-                                        context = context,
-                                        family = group,
-                                        activeVariantId = activeVariant.id
-                                    )
-                                }
-                                .padding(5.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = if (isFav) "Remove from favorites" else "Add to favorites",
-                                tint = if (isFav) Color(0xFFFF4D6D) else AppColors.TextMuted,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (selectedFamilyGroup != null && selectedFamilyGroup.variants.size > 1) {
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "${selectedFamilyGroup.familyName} Styles",
-                color = AppColors.TextSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(end = 8.dp)
-            ) {
-                items(selectedFamilyGroup.variants, key = { it.id }) { variant ->
-                    val isVarSelected = config.fontFamily == variant.id
-                    Box(
-                        modifier = Modifier
-                            .height(32.dp)
-                            .alpha(if (isEnabled) 1f else 0.5f)
-                            .liquidGlass(
-                                shape = RoundedCornerShape(50),
-                                isSelected = isVarSelected
-                            )
-                            .clickable(enabled = isEnabled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onConfigChanged(config.copy(fontFamily = variant.id))
-                            }
-                            .padding(horizontal = 13.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = variant.label,
-                            color = if (isVarSelected) AppColors.AccentGold else AppColors.TextPrimary.copy(alpha = 0.85f),
-                            fontSize = 12.sp,
-                            fontWeight = if (isVarSelected) FontWeight.SemiBold else FontWeight.Normal
-                        )
-                    }
-                }
-            }
-        }
 
         Spacer(modifier = Modifier.height(28.dp))
         StudioColorPickerRow(
@@ -1383,6 +1303,9 @@ private fun EffectsTabContent(
     isEnabled: Boolean,
     onConfigChanged: (WallpaperConfig) -> Unit
 ) {
+    var edgeAutoEnabledByGlass by rememberSaveable { mutableStateOf(false) }
+    var atmosphericAutoEnabledByGlass by rememberSaveable { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1405,8 +1328,12 @@ private fun EffectsTabContent(
             checked = config.liquidGlassClockEnabled,
             isEnabled = isEnabled,
             onCheckedChange = { enabled ->
-                onConfigChanged(
-                    if (enabled && !config.edgeStrokeEnabled && !config.atmosphericDepthEnabled) {
+                if (enabled) {
+                    val autoEdge = !config.edgeStrokeEnabled
+                    val autoAtmos = !config.atmosphericDepthEnabled
+                    edgeAutoEnabledByGlass = autoEdge
+                    atmosphericAutoEnabledByGlass = autoAtmos
+                    onConfigChanged(
                         config.copy(
                             liquidGlassClockEnabled = true,
                             edgeStrokeEnabled = true,
@@ -1414,16 +1341,20 @@ private fun EffectsTabContent(
                             atmosphericAmount = 0.25f,
                             atmosphericLuma = 1.2f
                         )
-                    } else if (enabled) {
+                    )
+                } else {
+                    val nextEdge = if (edgeAutoEnabledByGlass) false else config.edgeStrokeEnabled
+                    val nextAtmos = if (atmosphericAutoEnabledByGlass) false else config.atmosphericDepthEnabled
+                    edgeAutoEnabledByGlass = false
+                    atmosphericAutoEnabledByGlass = false
+                    onConfigChanged(
                         config.copy(
-                            liquidGlassClockEnabled = true,
-                            atmosphericAmount = 0.25f,
-                            atmosphericLuma = 1.2f
+                            liquidGlassClockEnabled = false,
+                            edgeStrokeEnabled = nextEdge,
+                            atmosphericDepthEnabled = nextAtmos
                         )
-                    } else {
-                        config.copy(liquidGlassClockEnabled = false)
-                    }
-                )
+                    )
+                }
             }
         )
         Spacer(modifier = Modifier.height(14.dp))
@@ -1467,7 +1398,10 @@ private fun EffectsTabContent(
             subtitle = "Adaptive bright rim around glass digits",
             checked = config.edgeStrokeEnabled,
             isEnabled = isEnabled,
-            onCheckedChange = { onConfigChanged(config.copy(edgeStrokeEnabled = it)) }
+            onCheckedChange = {
+                edgeAutoEnabledByGlass = false
+                onConfigChanged(config.copy(edgeStrokeEnabled = it))
+            }
         )
         if (config.edgeStrokeEnabled) {
             Spacer(modifier = Modifier.height(12.dp))
@@ -1518,7 +1452,10 @@ private fun EffectsTabContent(
             subtitle = "Refracts blurred background through clock face",
             checked = config.atmosphericDepthEnabled,
             isEnabled = isEnabled,
-            onCheckedChange = { onConfigChanged(config.copy(atmosphericDepthEnabled = it)) }
+            onCheckedChange = {
+                atmosphericAutoEnabledByGlass = false
+                onConfigChanged(config.copy(atmosphericDepthEnabled = it))
+            }
         )
         if (config.atmosphericDepthEnabled) {
             Spacer(modifier = Modifier.height(12.dp))

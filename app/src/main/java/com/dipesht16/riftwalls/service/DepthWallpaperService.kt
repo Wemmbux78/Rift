@@ -415,6 +415,7 @@ class DepthWallpaperService : WallpaperService() {
             var dateText = getFormattedDate()
             if (config.dateAllCaps) dateText = dateText.uppercase()
 
+            val dateTypeface = FontHelper.getTypeface(this@DepthWallpaperService, config.dateFont)
             ClockGlassRenderer.drawDateLayer(
                 canvas = canvas,
                 canvasWidth = canvasWidth,
@@ -423,7 +424,8 @@ class DepthWallpaperService : WallpaperService() {
                 dateText = dateText,
                 config = config,
                 backgroundBitmap = backgroundBitmap,
-                alignTop = true
+                alignTop = true,
+                dateTypeface = dateTypeface
             )
         }
 

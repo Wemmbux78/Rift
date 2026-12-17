@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,6 +51,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,8 +111,13 @@ fun WallpaperPreview(
                     )
                 }
             } else {
+                val emptyIconSize = with(density) { (widthPx * 0.16f).coerceIn(28f, 160f).toDp() }
+                val emptyTitleSp = with(density) { (widthPx * 0.052f).coerceIn(10f, 64f).toSp() }
+                val emptySubtitleSp = with(density) { (widthPx * 0.036f).coerceIn(8f, 44f).toSp() }
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -118,21 +125,27 @@ fun WallpaperPreview(
                         imageVector = Icons.Rounded.Wallpaper,
                         contentDescription = null,
                         tint = AppColors.AccentGold.copy(alpha = 0.6f),
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(emptyIconSize)
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = "Tap to Choose Photo",
                         color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = emptyTitleSp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Select background image from gallery",
                         color = AppColors.TextSecondary,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center
+                        fontSize = emptySubtitleSp,
+                        lineHeight = emptySubtitleSp * 1.25f,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -236,6 +249,9 @@ fun WallpaperPreview(
                 }
                 if (config.liquidGlassClockEnabled && config.dateLiquidGlassEnabled) {
                     val densityPx = density.density
+                    val dateTypeface = remember(config.dateFont) {
+                        FontHelper.getTypeface(context, config.dateFont)
+                    }
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         drawIntoCanvas { canvas ->
                             ClockGlassRenderer.drawDateLayer(
@@ -246,7 +262,8 @@ fun WallpaperPreview(
                                 dateText = dateText,
                                 config = config,
                                 backgroundBitmap = bgForClock,
-                                alignTop = true
+                                alignTop = true,
+                                dateTypeface = dateTypeface
                             )
                         }
                     }
@@ -254,11 +271,15 @@ fun WallpaperPreview(
                     val dateOffsetX = ((config.dateHorizontalPos - 0.5f) * widthPx).roundToInt()
                     val dateY = (config.dateVerticalPos * heightPx).roundToInt()
                     val dateFontSp = with(density) { (config.dateFontSize * widthPx).toSp() }
+                    val dateFontFamily = remember(config.dateFont) {
+                        FontHelper.getComposeFontFamily(context, config.dateFont)
+                    }
 
                     Text(
                         text = dateText,
                         color = Color(config.dateColor),
                         fontSize = dateFontSp,
+                        fontFamily = dateFontFamily,
                         fontWeight = if (config.dateBold) FontWeight.Bold else FontWeight.Normal,
                         textAlign = TextAlign.Center,
                         style = TextStyle(
@@ -398,6 +419,7 @@ fun renderProjectThumbnail(
     // Date
     if (config.showDate) {
         val dateText = formatPreviewDate(config.dateFormat, config.dateAllCaps)
+        val thumbDateTypeface = FontHelper.getTypeface(context, config.dateFont)
         ClockGlassRenderer.drawDateLayer(
             canvas = canvas,
             canvasWidth = width,
@@ -406,7 +428,8 @@ fun renderProjectThumbnail(
             dateText = dateText,
             config = config,
             backgroundBitmap = bgForClock,
-            alignTop = true
+            alignTop = true,
+            dateTypeface = thumbDateTypeface
         )
     }
     bgForClock?.recycle()
