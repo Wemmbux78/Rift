@@ -360,10 +360,10 @@ fun formatPreviewDate(format: String, allCaps: Boolean): String {
 fun renderProjectThumbnail(
     context: Context,
     data: WallpaperData,
-    config: WallpaperConfig
+    config: WallpaperConfig,
+    width: Int = 360,
+    height: Int = 780
 ): Bitmap? {
-    val width = 360
-    val height = 780
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bitmap)
     canvas.drawColor(android.graphics.Color.parseColor("#121212"))
