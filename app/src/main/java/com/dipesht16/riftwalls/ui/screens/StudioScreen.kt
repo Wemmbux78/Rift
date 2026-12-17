@@ -108,7 +108,9 @@ import com.dipesht16.riftwalls.data.service.BatteryOptimizationHelper
 import com.dipesht16.riftwalls.data.service.FileManager
 import com.dipesht16.riftwalls.data.service.SegmentationService
 import com.dipesht16.riftwalls.service.DepthWallpaperService
+import com.dipesht16.riftwalls.ui.components.ApplyWallpaperBottomSheet
 import com.dipesht16.riftwalls.ui.components.DateSettingsTabContent
+import com.dipesht16.riftwalls.ui.components.WallpaperApplier
 import com.dipesht16.riftwalls.ui.components.DateTabContent
 import com.dipesht16.riftwalls.ui.components.DepthSliderRow
 import com.dipesht16.riftwalls.ui.components.FontFamilyPickerSection
@@ -169,6 +171,7 @@ fun StudioScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showBatteryOptDialog by remember { mutableStateOf(false) }
+    var showApplySheet by remember { mutableStateOf(false) }
     var showUpdateSavedDialog by remember { mutableStateOf(false) }
     var savedProjectId by rememberSaveable { mutableStateOf(existingProject?.id) }
     var savedProjectRecord by remember { mutableStateOf(existingProject) }
@@ -344,38 +347,7 @@ fun StudioScreen(
     }
 
     fun launchWallpaperPicker() {
-        scope.launch {
-            isLoading = true
-            loadingText = "Applying wallpaper..."
-            wallpaperConfig.saveToSharedPreferences(
-                context = context,
-                backgroundImagePath = wallpaperData.originalImagePath,
-                foregroundImagePath = wallpaperData.foregroundImagePath
-            )
-            val launched = try {
-                val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
-                    putExtra(
-                        WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                        ComponentName(context, DepthWallpaperService::class.java)
-                    )
-                }
-                context.startActivity(intent)
-                true
-            } catch (_: Exception) {
-                try {
-                    context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
-                    true
-                } catch (_: Exception) {
-                    false
-                }
-            }
-            isLoading = false
-            if (launched) {
-                snackbarHostState.showSnackbar("Wallpaper config saved! Select \"Rift\" in the system picker.")
-            } else {
-                snackbarHostState.showSnackbar("Failed to launch wallpaper picker")
-            }
-        }
+        showApplySheet = true
     }
 
     fun applyWallpaper() {
@@ -1087,6 +1059,32 @@ fun StudioScreen(
                     Text("Later", color = AppColors.TextSecondary)
                 }
             }
+        )
+    }
+    if (showApplySheet) {
+        ApplyWallpaperBottomSheet(
+            onSelectTarget = { target ->
+                showApplySheet = false
+                scope.launch {
+                    isLoading = true
+                    loadingText = "Applying wallpaper..."
+                    val result = WallpaperApplier.apply(
+                        context = context,
+                        data = wallpaperData,
+                        config = wallpaperConfig,
+                        target = target
+                    )
+                    isLoading = false
+                    result.onSuccess { msg ->
+                        if (msg != null) {
+                            snackbarHostState.showSnackbar(msg)
+                        }
+                    }.onFailure { err ->
+                        snackbarHostState.showSnackbar("Failed to apply: ${err.message}")
+                    }
+                }
+            },
+            onDismiss = { showApplySheet = false }
         )
     }
     }
