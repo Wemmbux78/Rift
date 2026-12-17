@@ -1,22 +1,22 @@
 {
-  "versionCode": 3,
-  "versionName": "2.1.0",
-  "apkUrl": "https://github.com/dipesht16/Rift/releases/download/v2.1.0/Rift-v2.1.0-universal.apk",
-  "sha256": "e3c7bd368af656396ab95909f11e3fd77d60a76a6cbdc9c568413efb4db9c38d",
+  "versionCode": 4,
+  "versionName": "2.1.1",
+  "apkUrl": "https://github.com/dipesht16/Rift/releases/download/v2.1.1/Rift-v2.1.1-universal.apk",
+  "sha256": "a674a0481edd61d93d2b991c8f35479b7dc296c2b91180dbcea650b6fa3c04fb",
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/dipesht16/Rift/releases/download/v2.1.0/Rift-v2.1.0-arm64-v8a.apk",
-      "sha256": "a502360ccb2c0a00984f46b26cfcb60e7c458964a3eec5a9debbb7a03130d6e1"
+      "url": "https://github.com/dipesht16/Rift/releases/download/v2.1.1/Rift-v2.1.1-arm64-v8a.apk",
+      "sha256": "a896faf91ac2c3b984b20797611ca40c898adc05eed5b5fadf967989d4f9b2f5"
     },
     "armeabi-v7a": {
-      "url": "https://github.com/dipesht16/Rift/releases/download/v2.1.0/Rift-v2.1.0-armeabi-v7a.apk",
-      "sha256": "881a46ee5f99a853769194ccac4b951acb94f1b233998db70776a072881333df"
+      "url": "https://github.com/dipesht16/Rift/releases/download/v2.1.1/Rift-v2.1.1-armeabi-v7a.apk",
+      "sha256": "0665de18d1935401cc73e70f5de4af7336ccb88d532be6eab1bb1e7ee964953f"
     },
     "x86_64": {
-      "url": "https://github.com/dipesht16/Rift/releases/download/v2.1.0/Rift-v2.1.0-x86_64.apk",
-      "sha256": "a378718a0e757df2bad5ca1ee56f4b5745d16f7685462051261c2ce151a71d55"
+      "url": "https://github.com/dipesht16/Rift/releases/download/v2.1.1/Rift-v2.1.1-x86_64.apk",
+      "sha256": "07655b05eb24183ca09f1d7c57315fc6c8f3bd339f569fd7c23f6fbe5cfb597c"
     }
   },
-  "changelog": "Release v2.1.0",
+  "changelog": "Release v2.1.1",
   "forceUpdate": false
 }
