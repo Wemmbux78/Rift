@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -44,6 +46,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -139,6 +142,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -314,8 +318,28 @@ fun HomeScreen(
     ) {
         Scaffold(
             containerColor = AppColors.PrimaryBg,
-            snackbarHost = { SnackbarHost(snackbarHostState) }
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.navigationBarsPadding()
+                ) { data ->
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                            .liquidGlass(backdrop = backdrop, shape = RoundedCornerShape(50), useOpticalLens = true)
+                            .padding(horizontal = 18.dp, vertical = 11.dp)
+                    ) {
+                        Text(
+                            text = data.visuals.message,
+                            color = AppColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         ) { _ ->
+            val topHeaderInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 52.dp
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -337,8 +361,6 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .displayCutoutPadding()
-                            .statusBarsPadding()
-                            .padding(top = 64.dp)
                     ) {
                         when (homeTab) {
                             0 -> {
@@ -350,6 +372,7 @@ fun HomeScreen(
                                     error = if (allWallpapers.isEmpty()) catalogError else null,
                                     baseUrl = baseUrl,
                                     favoriteIds = favoriteRemoteIds,
+                                    topPadding = topHeaderInset + 8.dp,
                                     onRetry = { scope.launch { loadCatalog(forceRefresh = true) } },
                                     onToggleFav = { id ->
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -382,7 +405,7 @@ fun HomeScreen(
                                             LazyVerticalGrid(
                                                 state = collectionGridState,
                                                 columns = GridCells.Fixed(2),
-                                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
+                                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topHeaderInset + 8.dp, bottom = 110.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                                                 modifier = Modifier.fillMaxSize()
@@ -408,7 +431,7 @@ fun HomeScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                                            .padding(start = 16.dp, end = 16.dp, top = topHeaderInset + 6.dp, bottom = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
@@ -478,6 +501,7 @@ fun HomeScreen(
                                         error = null,
                                         baseUrl = baseUrl,
                                         favoriteIds = favoriteRemoteIds,
+                                        topPadding = topHeaderInset + 8.dp,
                                         onRetry = {},
                                         onToggleFav = { id ->
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -500,46 +524,47 @@ fun HomeScreen(
                                         EmptyProjectsState()
                                     }
                                     else -> {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = "My Wallpapers (${projects.size})",
-                                                color = AppColors.TextSecondary,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                            IconButton(
-                                                onClick = { showSortMenu = true },
-                                                modifier = Modifier.onGloballyPositioned { coords ->
-                                                    val pos = coords.positionInRoot()
-                                                    sortMenuAnchor = Offset(
-                                                        x = pos.x + coords.size.width.toFloat(),
-                                                        y = pos.y + coords.size.height.toFloat()
-                                                    )
-                                                }
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                                    contentDescription = "Sort",
-                                                    tint = AppColors.TextSecondary,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                        }
-
                                         LazyVerticalGrid(
                                             state = savedGridState,
                                             columns = GridCells.Fixed(2),
-                                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 172.dp),
+                                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topHeaderInset, bottom = 172.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(12.dp),
                                             modifier = Modifier.fillMaxSize()
                                         ) {
+                                            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(top = 0.dp, bottom = 0.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = "My Wallpapers (${projects.size})",
+                                                        color = AppColors.TextSecondary,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                    IconButton(
+                                                        onClick = { showSortMenu = true },
+                                                        modifier = Modifier.onGloballyPositioned { coords ->
+                                                            val pos = coords.positionInRoot()
+                                                            sortMenuAnchor = Offset(
+                                                                x = pos.x + coords.size.width.toFloat(),
+                                                                y = pos.y + coords.size.height.toFloat()
+                                                            )
+                                                        }
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                                            contentDescription = "Sort",
+                                                            tint = AppColors.TextSecondary,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             itemsIndexed(projects, key = { _, item -> item.id }) { index, project ->
                                                 ProjectCard(
                                                     project = project,
@@ -741,7 +766,7 @@ fun HomeScreen(
                                     backdrop = backdrop,
                                     shape = RoundedCornerShape(50),
                                     useOpticalLens = appSettings.liquidGlassLens,
-                                    surfaceAlpha = 0.16f
+                                    surfaceAlpha = 0.24f
                                 )
                                 .clip(RoundedCornerShape(50))
                                 .pointerInput(navItems.size) {
@@ -783,25 +808,26 @@ fun HomeScreen(
                                         }
                                         .then(
                                             if (useGlassPill) {
-                                                Modifier.drawBackdrop(
-                                                    backdrop = backdrop,
-                                                    shape = { RoundedCornerShape(50) },
-                                                    effects = {
-                                                        vibrancy()
-                                                        if (useOpticalLens) {
-                                                            lens(
-                                                                refractionHeight = 6.dp.toPx(),
-                                                                refractionAmount = 10.dp.toPx(),
-                                                                depthEffect = true,
-                                                                chromaticAberration = true
+                                                Modifier
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            listOf(
+                                                                Color.White.copy(alpha = if (AppColors.IsLight) 0.55f else 0.20f),
+                                                                AppColors.CardBg.copy(alpha = if (AppColors.IsLight) 0.45f else 0.38f)
                                                             )
-                                                        }
-                                                    },
-                                                    highlight = { Highlight.Default },
-                                                    onDrawSurface = {
-                                                        drawRect(Color.White.copy(alpha = 0.16f))
-                                                    }
-                                                )
+                                                        ),
+                                                        RoundedCornerShape(50)
+                                                    )
+                                                    .border(
+                                                        width = 1.dp,
+                                                        brush = Brush.verticalGradient(
+                                                            listOf(
+                                                                Color.White.copy(alpha = if (AppColors.IsLight) 0.85f else 0.42f),
+                                                                Color.White.copy(alpha = 0.10f)
+                                                            )
+                                                        ),
+                                                        shape = RoundedCornerShape(50)
+                                                    )
                                             } else {
                                                 Modifier
                                                     .background(
@@ -854,7 +880,7 @@ fun HomeScreen(
                                         Icon(
                                             imageVector = icon,
                                             contentDescription = label,
-                                            tint = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
+                                            tint = if (selected) AppColors.AccentGold else AppColors.TextPrimary.copy(alpha = 0.80f),
                                             modifier = Modifier
                                                 .then(
                                                     if (selected) {
@@ -869,9 +895,9 @@ fun HomeScreen(
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = label,
-                                            color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
+                                            color = if (selected) AppColors.AccentGold else AppColors.TextPrimary.copy(alpha = 0.80f),
                                             fontSize = 10.sp,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1714,6 +1740,7 @@ private fun RemoteGridContent(
     error: String?,
     baseUrl: String,
     favoriteIds: Set<String>,
+    topPadding: Dp = 8.dp,
     onRetry: () -> Unit,
     onToggleFav: (String) -> Unit,
     onClickItem: (RemoteWallpaperItem) -> Unit
@@ -1722,7 +1749,7 @@ private fun RemoteGridContent(
         isLoading -> {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = 100.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -1760,7 +1787,7 @@ private fun RemoteGridContent(
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = 110.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()

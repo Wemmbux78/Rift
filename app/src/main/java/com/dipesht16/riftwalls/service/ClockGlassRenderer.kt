@@ -224,7 +224,8 @@ object ClockGlassRenderer {
         dateText: String,
         config: WallpaperConfig,
         backgroundBitmap: Bitmap?,
-        alignTop: Boolean = false
+        alignTop: Boolean = false,
+        dateTypeface: Typeface = Typeface.DEFAULT
     ) {
         if (canvasWidth <= 0 || canvasHeight <= 0 || dateText.isEmpty()) return
 
@@ -233,7 +234,7 @@ object ClockGlassRenderer {
             textSize = config.dateFontSize * canvasWidth
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(
-                Typeface.DEFAULT,
+                dateTypeface,
                 if (config.dateBold) Typeface.BOLD else Typeface.NORMAL
             )
         }

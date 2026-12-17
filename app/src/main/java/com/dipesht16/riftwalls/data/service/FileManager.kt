@@ -216,6 +216,19 @@ object FileManager {
         }
     }
 
+    suspend fun getCacheSizeBytes(context: Context): Long = withContext(Dispatchers.IO) {
+        fun dirSize(file: File): Long {
+            if (!file.exists()) return 0L
+            if (!file.isDirectory) return file.length()
+            return file.listFiles()?.sumOf { dirSize(it) } ?: 0L
+        }
+        try {
+            dirSize(context.cacheDir)
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
     suspend fun clearCache(context: Context) = withContext(Dispatchers.IO) {
         try {
             context.cacheDir.deleteRecursively()
