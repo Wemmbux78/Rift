@@ -1,5 +1,7 @@
 package com.dipesht16.riftwalls.ui.components
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -8,9 +10,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +23,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -26,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -35,6 +44,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,6 +68,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +76,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
 import com.dipesht16.riftwalls.ui.theme.AppColors
+import com.dipesht16.riftwalls.ui.theme.FontCategory
+import com.dipesht16.riftwalls.ui.theme.FontHelper
 import kotlin.math.roundToInt
 
 @Composable
@@ -74,54 +88,98 @@ fun LiquidGlassAlertDialog(
     confirmButton: @Composable () -> Unit,
     dismissButton: (@Composable () -> Unit)? = null
 ) {
-    Dialog(onDismissRequest = onDismissRequest) {
-        val shape = RoundedCornerShape(22.dp)
-        Column(
+    val backdrop = LocalAppBackdrop.current
+    val shape = RoundedCornerShape(26.dp)
+    if (backdrop != null) {
+        BackHandler(onBack = onDismissRequest)
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            AppColors.DialogBg.copy(alpha = if (AppColors.IsLight) 0.88f else 0.76f),
-                            AppColors.SecondaryBg.copy(alpha = if (AppColors.IsLight) 0.92f else 0.82f)
-                        )
-                    )
-                )
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (AppColors.IsLight) 0.35f else 0.10f),
-                            Color.White.copy(alpha = 0.02f)
-                        )
-                    )
-                )
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (AppColors.IsLight) 0.85f else 0.34f),
-                            AppColors.BorderDark.copy(alpha = 0.35f)
-                        )
-                    ),
-                    shape = shape
-                )
-                .padding(22.dp)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.45f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismissRequest
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            title()
-            Spacer(modifier = Modifier.height(12.dp))
-            text()
-            Spacer(modifier = Modifier.height(20.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .liquidGlass(backdrop = backdrop, shape = shape, useOpticalLens = true)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .padding(22.dp)
             ) {
-                if (dismissButton != null) {
-                    dismissButton()
-                    Spacer(modifier = Modifier.width(8.dp))
+                title()
+                Spacer(modifier = Modifier.height(12.dp))
+                text()
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (dismissButton != null) {
+                        dismissButton()
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    confirmButton()
                 }
-                confirmButton()
+            }
+        }
+    } else {
+        Dialog(onDismissRequest = onDismissRequest) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 24.dp,
+                        shape = shape,
+                        ambientColor = Color.Black.copy(alpha = 0.55f),
+                        spotColor = Color.Black.copy(alpha = 0.55f)
+                    )
+                    .clip(shape)
+                    .background(
+                        if (AppColors.IsLight) {
+                            Color.White.copy(alpha = 0.92f)
+                        } else {
+                            Color(0xFF0D0E14).copy(alpha = 0.88f)
+                        }
+                    )
+                    .border(
+                        width = 1.2.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (AppColors.IsLight) 0.95f else 0.72f),
+                                Color.White.copy(alpha = if (AppColors.IsLight) 0.35f else 0.18f),
+                                Color.White.copy(alpha = if (AppColors.IsLight) 0.25f else 0.14f),
+                                Color.White.copy(alpha = if (AppColors.IsLight) 0.75f else 0.48f)
+                            )
+                        ),
+                        shape = shape
+                    )
+                    .padding(22.dp)
+            ) {
+                title()
+                Spacer(modifier = Modifier.height(12.dp))
+                text()
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (dismissButton != null) {
+                        dismissButton()
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    confirmButton()
+                }
             }
         }
     }
@@ -406,22 +464,36 @@ fun LiquidGlassSwitch(
         animationSpec = tween(durationMillis = 200),
         label = "LiquidGlassSwitchThumb"
     )
-    val trackOffColors = if (AppColors.IsLight) {
-        listOf(Color.Black.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.11f))
+    val trackColor by animateColorAsState(
+        targetValue = when {
+            checked -> AppColors.AccentGold
+            AppColors.IsLight -> Color(0xFFD5DCE6)
+            else -> Color(0xFF2E3138)
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "LiquidGlassSwitchTrack"
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = when {
+            checked -> Color(0xFF141414)
+            AppColors.IsLight -> Color.White
+            else -> Color(0xFFB8BDC7)
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "LiquidGlassSwitchThumbColor"
+    )
+    val borderColor = if (checked) {
+        AppColors.AccentGold
+    } else if (AppColors.IsLight) {
+        Color.Black.copy(alpha = 0.14f)
     } else {
-        listOf(Color.White.copy(alpha = 0.05f), Color.White.copy(alpha = 0.09f))
-    }
-    val trackOffBorder = if (AppColors.IsLight) {
-        listOf(Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.08f))
-    } else {
-        listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.09f))
+        Color.White.copy(alpha = 0.16f)
     }
     Box(
         modifier = modifier
-            .width(50.dp)
+            .width(48.dp)
             .height(28.dp)
-            .alpha(if (enabled) 1f else 0.45f)
-            .liquidGlass(shape = RoundedCornerShape(50), isSelected = checked, surfaceAlpha = 0.14f, blurRadiusDp = 12f)
+            .alpha(if (enabled) 1f else 0.42f)
             .clip(RoundedCornerShape(50))
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
     ) {
@@ -430,37 +502,16 @@ fun LiquidGlassSwitch(
             val h = size.height
             val corner = CornerRadius(h / 2f, h / 2f)
 
-            // Translucent glass track
             drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = if (checked) {
-                        listOf(
-                            AppColors.AccentGold.copy(alpha = 0.18f),
-                            AppColors.AccentGold.copy(alpha = 0.32f)
-                        )
-                    } else {
-                        trackOffColors
-                    }
-                ),
+                color = trackColor,
                 cornerRadius = corner
             )
-            // Glass rim border on track
             drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = if (checked) {
-                        listOf(
-                            AppColors.AccentGold.copy(alpha = 0.72f),
-                            AppColors.GlassBase.copy(alpha = 0.20f)
-                        )
-                    } else {
-                        trackOffBorder
-                    }
-                ),
+                color = borderColor,
                 cornerRadius = corner,
                 style = Stroke(width = 1.dp.toPx())
             )
 
-            // Refractive glass thumb
             val pad = 3.dp.toPx()
             val thumbDiameter = h - pad * 2f
             val travel = w - pad * 2f - thumbDiameter
@@ -469,43 +520,9 @@ fun LiquidGlassSwitch(
             val thumbRadius = thumbDiameter / 2f
 
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (checked) 0.52f else 0.34f),
-                        Color.White.copy(alpha = if (checked) 0.22f else 0.14f)
-                    ),
-                    center = Offset(thumbCenter.x - thumbRadius * 0.25f, thumbCenter.y - thumbRadius * 0.25f),
-                    radius = thumbRadius * 1.4f
-                ),
+                color = thumbColor,
                 radius = thumbRadius,
                 center = thumbCenter
-            )
-            // Specular catchlight on thumb
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.75f),
-                        Color.Transparent
-                    ),
-                    center = Offset(thumbCenter.x - thumbRadius * 0.32f, thumbCenter.y - thumbRadius * 0.32f),
-                    radius = thumbRadius * 0.55f
-                ),
-                radius = thumbRadius,
-                center = thumbCenter
-            )
-            // Crisp rim on thumb
-            drawCircle(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.80f),
-                        Color.White.copy(alpha = 0.20f)
-                    ),
-                    start = Offset(thumbLeft, pad),
-                    end = Offset(thumbLeft + thumbDiameter, pad + thumbDiameter)
-                ),
-                radius = thumbRadius,
-                center = thumbCenter,
-                style = Stroke(width = 1.dp.toPx())
             )
         }
     }
@@ -714,36 +731,53 @@ fun DateSettingsTabContent(
             onReset = { onConfigChanged(config.copy(dateFormat = "EEE, MMM dd")) }
         )
         Spacer(modifier = Modifier.height(12.dp))
-        Column(
-            modifier = Modifier.alpha(if (dateStyleEnabled) 1f else 0.45f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        val formatListState = rememberLazyListState()
+        LaunchedEffect(Unit) {
+            val idx = formats.indexOfFirst { it.first == config.dateFormat }
+            if (idx >= 0) formatListState.scrollToItem(idx)
+        }
+        LazyRow(
+            state = formatListState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (dateStyleEnabled) 1f else 0.45f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(end = 8.dp)
         ) {
-            formats.chunked(2).forEach { rowItems ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rowItems.forEach { (value, preview) ->
-                        val isSelected = config.dateFormat == value
-                        Box(
-                            modifier = Modifier
-                                .height(34.dp)
-                                .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
-                                .clickable(enabled = dateStyleEnabled) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onConfigChanged(config.copy(dateFormat = value))
-                                }
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = preview,
-                                color = if (isSelected) AppColors.AccentGold else Color.White.copy(alpha = 0.84f),
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                            )
+            items(formats, key = { it.first }) { (value, preview) ->
+                val isSelected = config.dateFormat == value
+                Box(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
+                        .clickable(enabled = dateStyleEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onConfigChanged(config.copy(dateFormat = value))
                         }
-                    }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = preview,
+                        color = if (isSelected) AppColors.AccentGold else Color.White.copy(alpha = 0.84f),
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(28.dp))
+        FontFamilyPickerSection(
+            title = "Date Font",
+            selectedFontId = config.dateFont,
+            previewText = "Mon 15",
+            previewFontSizeSp = 17f,
+            isEnabled = dateStyleEnabled,
+            onReset = { onConfigChanged(config.copy(dateFont = "Roboto")) },
+            onFontSelected = { onConfigChanged(config.copy(dateFont = it)) }
+        )
 
         Spacer(modifier = Modifier.height(28.dp))
         StudioSectionHeader(title = "Text Style", isEnabled = dateStyleEnabled)
@@ -751,8 +785,8 @@ fun DateSettingsTabContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .alpha(if (dateStyleEnabled) 1f else 0.45f)
-                .liquidGlass(shape = RoundedCornerShape(14.dp))
+                .alpha(if (dateStyleEnabled) 1f else 0.45f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -761,7 +795,7 @@ fun DateSettingsTabContent(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onConfigChanged(config.copy(dateAllCaps = !config.dateAllCaps))
                     }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -775,7 +809,6 @@ fun DateSettingsTabContent(
                     enabled = dateStyleEnabled
                 )
             }
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -783,7 +816,7 @@ fun DateSettingsTabContent(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onConfigChanged(config.copy(dateBold = !config.dateBold))
                     }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -797,7 +830,6 @@ fun DateSettingsTabContent(
                     enabled = dateStyleEnabled
                 )
             }
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
             val removeGlass = !config.dateLiquidGlassEnabled
             Row(
                 modifier = Modifier
@@ -806,7 +838,7 @@ fun DateSettingsTabContent(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onConfigChanged(config.copy(dateLiquidGlassEnabled = !config.dateLiquidGlassEnabled))
                     }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -834,5 +866,237 @@ fun DateSettingsTabContent(
         }
 
         if (!isEnabled) UnlockControlsHint()
+    }
+}
+
+@Composable
+fun FontFamilyPickerSection(
+    title: String,
+    selectedFontId: String,
+    previewText: String,
+    previewFontSizeSp: Float = 22f,
+    isEnabled: Boolean,
+    onReset: () -> Unit,
+    onFontSelected: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val catalog = remember { FontHelper.getFontCatalog(context) }
+    var favoriteIds by remember { mutableStateOf(FontHelper.getFavoriteFontIds(context)) }
+    var selectedCategory by remember { mutableStateOf(FontCategory.ALL) }
+    val filteredFamilies = remember(catalog, selectedCategory, favoriteIds) {
+        when (selectedCategory) {
+            FontCategory.ALL -> catalog
+            FontCategory.FAVORITES -> catalog.filter { group ->
+                group.variants.any { it.id in favoriteIds }
+            }
+            else -> catalog.filter { it.category == selectedCategory }
+        }
+    }
+    val selectedFamilyGroup = remember(catalog, selectedFontId) {
+        catalog.firstOrNull { group -> group.variants.any { it.id == selectedFontId } }
+    }
+
+    val fontListState = rememberLazyListState()
+    LaunchedEffect(selectedCategory) {
+        val idx = filteredFamilies.indexOfFirst { group ->
+            group.variants.any { it.id == selectedFontId }
+        }
+        if (idx >= 0) {
+            fontListState.scrollToItem(idx)
+        }
+    }
+
+    StudioSectionHeader(
+        title = title,
+        isEnabled = isEnabled,
+        onReset = onReset
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(end = 8.dp)
+    ) {
+        items(FontCategory.entries) { category ->
+            val isCatSelected = selectedCategory == category
+            Box(
+                modifier = Modifier
+                    .height(34.dp)
+                    .then(
+                        if (category == FontCategory.FAVORITES) Modifier.width(44.dp) else Modifier
+                    )
+                    .alpha(if (isEnabled) 1f else 0.5f)
+                    .liquidGlass(
+                        shape = RoundedCornerShape(50),
+                        isSelected = isCatSelected
+                    )
+                    .clickable(enabled = isEnabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedCategory = category
+                    }
+                    .padding(horizontal = if (category == FontCategory.FAVORITES) 0.dp else 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (category == FontCategory.FAVORITES) {
+                    Icon(
+                        imageVector = if (isCatSelected || favoriteIds.isNotEmpty()) {
+                            Icons.Rounded.Favorite
+                        } else {
+                            Icons.Rounded.FavoriteBorder
+                        },
+                        contentDescription = "Favorites",
+                        tint = when {
+                            isCatSelected -> Color(0xFFFF4D6D)
+                            favoriteIds.isNotEmpty() -> Color(0xFFFF4D6D).copy(alpha = 0.88f)
+                            else -> AppColors.TextSecondary
+                        },
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else {
+                    Text(
+                        text = category.label,
+                        color = if (isCatSelected) AppColors.AccentGold else AppColors.TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (isCatSelected) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    if (filteredFamilies.isEmpty() && selectedCategory == FontCategory.FAVORITES) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(70.dp)
+                .liquidGlass(shape = RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Tap the heart on any font to save it here",
+                color = AppColors.TextSecondary,
+                fontSize = 12.sp
+            )
+        }
+    } else {
+        LazyRow(
+            state = fontListState,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(end = 8.dp)
+        ) {
+            items(filteredFamilies, key = { it.familyName }) { group ->
+                val activeVariant = group.variants.firstOrNull { it.id == selectedFontId }
+                    ?: group.variants.firstOrNull { it.id in favoriteIds }
+                    ?: group.defaultVariant
+                val isSelected = group.variants.any { it.id == selectedFontId }
+                val isFav = group.variants.any { it.id in favoriteIds }
+                val fontFamily = remember(activeVariant.id) {
+                    FontHelper.getComposeFontFamily(context, activeVariant.id)
+                }
+                var fittedFontSize by remember(activeVariant.id, previewFontSizeSp) {
+                    mutableFloatStateOf(previewFontSizeSp)
+                }
+                Box(
+                    modifier = Modifier
+                        .width(108.dp)
+                        .height(70.dp)
+                        .alpha(if (isEnabled) 1f else 0.5f)
+                        .liquidGlass(
+                            shape = RoundedCornerShape(14.dp),
+                            isSelected = isSelected
+                        )
+                        .clickable(enabled = isEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onFontSelected(activeVariant.id)
+                        }
+                ) {
+                    Text(
+                        text = previewText,
+                        color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
+                        fontSize = fittedFontSize.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        fontFamily = fontFamily,
+                        onTextLayout = { layoutResult ->
+                            if (layoutResult.didOverflowWidth && fittedFontSize > 11f) {
+                                fittedFontSize = (fittedFontSize - 2f).coerceAtLeast(11f)
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 8.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .clip(CircleShape)
+                            .clickable(enabled = isEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                favoriteIds = FontHelper.toggleFavoriteFamily(
+                                    context = context,
+                                    family = group,
+                                    activeVariantId = activeVariant.id
+                                )
+                            }
+                            .padding(5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (isFav) "Remove from favorites" else "Add to favorites",
+                            tint = if (isFav) Color(0xFFFF4D6D) else AppColors.TextMuted,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (selectedFamilyGroup != null && selectedFamilyGroup.variants.size > 1) {
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = "${selectedFamilyGroup.familyName} Styles",
+            color = AppColors.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        val styleListState = rememberLazyListState()
+        LaunchedEffect(selectedFamilyGroup.familyName) {
+            val idx = selectedFamilyGroup.variants.indexOfFirst { it.id == selectedFontId }
+            if (idx >= 0) styleListState.scrollToItem(idx)
+        }
+        LazyRow(
+            state = styleListState,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(end = 8.dp)
+        ) {
+            items(selectedFamilyGroup.variants, key = { it.id }) { variant ->
+                val isVarSelected = selectedFontId == variant.id
+                Box(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .alpha(if (isEnabled) 1f else 0.5f)
+                        .liquidGlass(
+                            shape = RoundedCornerShape(50),
+                            isSelected = isVarSelected
+                        )
+                        .clickable(enabled = isEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onFontSelected(variant.id)
+                        }
+                        .padding(horizontal = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = variant.label,
+                        color = if (isVarSelected) AppColors.AccentGold else AppColors.TextPrimary.copy(alpha = 0.85f),
+                        fontSize = 12.sp,
+                        fontWeight = if (isVarSelected) FontWeight.SemiBold else FontWeight.Normal
+                    )
+                }
+            }
+        }
     }
 }
