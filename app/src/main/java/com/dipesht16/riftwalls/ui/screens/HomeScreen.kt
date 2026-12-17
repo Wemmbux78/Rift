@@ -163,7 +163,9 @@ import com.dipesht16.riftwalls.data.repository.RemoteCatalogRepository
 import com.dipesht16.riftwalls.data.repository.RemoteCatalogResponse
 import com.dipesht16.riftwalls.data.repository.RemoteWallpaperItem
 import com.dipesht16.riftwalls.service.DepthWallpaperService
+import com.dipesht16.riftwalls.ui.components.ApplyWallpaperBottomSheet
 import com.dipesht16.riftwalls.ui.components.AuroraMeshBackground
+import com.dipesht16.riftwalls.ui.components.WallpaperApplier
 import com.dipesht16.riftwalls.ui.components.FrostedActionButton
 import com.dipesht16.riftwalls.ui.components.LiquidGlassAlertDialog
 import com.dipesht16.riftwalls.ui.components.LiquidGlassIconButton
@@ -237,6 +239,7 @@ fun HomeScreen(
     var showSortMenu by remember { mutableStateOf(false) }
     var sortMenuAnchor by remember { mutableStateOf(Offset.Zero) }
     var deleteTarget by remember { mutableStateOf<WallpaperProject?>(null) }
+    var applySheetPayload by remember { mutableStateOf<Pair<WallpaperData, WallpaperConfig>?>(null) }
     var projectMenuTarget by remember { mutableStateOf<Pair<WallpaperProject, Offset>?>(null) }
     var publishTarget by remember { mutableStateOf<WallpaperProject?>(null) }
     var deleteCatalogTarget by remember { mutableStateOf<RemoteWallpaperItem?>(null) }
@@ -1413,29 +1416,8 @@ fun HomeScreen(
                             .clip(RoundedCornerShape(50))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                wpConfig.saveToSharedPreferences(
-                                    context,
-                                    wpData.originalImagePath,
-                                    wpData.foregroundImagePath
-                                )
                                 previewSheetState = null
-                                val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
-                                    putExtra(
-                                        WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                                        ComponentName(context, DepthWallpaperService::class.java)
-                                    )
-                                }
-                                try {
-                                    context.startActivity(intent)
-                                } catch (_: Exception) {
-                                    try {
-                                        context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
-                                    } catch (e: Exception) {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Unable to open wallpaper picker: ${e.message}")
-                                        }
-                                    }
-                                }
+                                applySheetPayload = wpData to wpConfig
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -1450,6 +1432,30 @@ fun HomeScreen(
             }
             }
         }
+    }
+
+    applySheetPayload?.let { (wpData, wpConfig) ->
+        ApplyWallpaperBottomSheet(
+            onSelectTarget = { target ->
+                applySheetPayload = null
+                scope.launch {
+                    val result = WallpaperApplier.apply(
+                        context = context,
+                        data = wpData,
+                        config = wpConfig,
+                        target = target
+                    )
+                    result.onSuccess { msg ->
+                        if (msg != null) {
+                            snackbarHostState.showSnackbar(msg)
+                        }
+                    }.onFailure { err ->
+                        snackbarHostState.showSnackbar("Unable to apply wallpaper: ${err.message}")
+                    }
+                }
+            },
+            onDismiss = { applySheetPayload = null }
+        )
     }
 
     deleteTarget?.let { target ->

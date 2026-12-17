@@ -1,6 +1,10 @@
 package com.dipesht16.riftwalls.service
 
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
@@ -65,6 +69,17 @@ class DepthWallpaperService : WallpaperService() {
         private var canvasHeight: Int = 0
         private var isVisible = false
 
+        private val keyguardManager by lazy {
+            getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        }
+        private val lockStateReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (::config.isInitialized && config.liveDisplayTarget != "both") {
+                    drawWallpaper()
+                }
+            }
+        }
+
         private val handler = Handler(Looper.getMainLooper())
         private val updateRunnable = object : Runnable {
             override fun run() {
@@ -88,11 +103,20 @@ class DepthWallpaperService : WallpaperService() {
             super.onCreate(surfaceHolder)
             val prefs = getSharedPreferences(WallpaperConfig.PREFS_NAME, Context.MODE_PRIVATE)
             prefs.registerOnSharedPreferenceChangeListener(this)
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+            registerReceiver(lockStateReceiver, filter)
             loadConfigAndBitmaps()
         }
 
         override fun onDestroy() {
             super.onDestroy()
+            try {
+                unregisterReceiver(lockStateReceiver)
+            } catch (_: Exception) {
+            }
             val prefs = getSharedPreferences(WallpaperConfig.PREFS_NAME, Context.MODE_PRIVATE)
             prefs.unregisterOnSharedPreferenceChangeListener(this)
             handler.removeCallbacks(updateRunnable)
@@ -303,16 +327,25 @@ class DepthWallpaperService : WallpaperService() {
             } ?: return
             try {
                 drawBackground(canvas)
-                val splitDepth = ::config.isInitialized && config.depthEnabled && config.depthMode != "Standard"
-                drawClock(canvas, if (splitDepth) ClockDrawPass.BACK_ONLY else ClockDrawPass.ALL)
-                if (::config.isInitialized && config.depthEnabled) {
-                    drawForeground(canvas)
+                val isLocked = keyguardManager?.isKeyguardLocked ?: false
+                val target = if (::config.isInitialized) config.liveDisplayTarget else "both"
+                val showDepthClock = when (target) {
+                    "lock" -> isLocked
+                    "home" -> !isLocked
+                    else -> true
                 }
-                if (splitDepth) {
-                    drawClock(canvas, ClockDrawPass.FRONT_ONLY)
-                }
-                if (::config.isInitialized && config.showDate) {
-                    drawDate(canvas)
+                if (showDepthClock) {
+                    val splitDepth = ::config.isInitialized && config.depthEnabled && config.depthMode != "Standard"
+                    drawClock(canvas, if (splitDepth) ClockDrawPass.BACK_ONLY else ClockDrawPass.ALL)
+                    if (::config.isInitialized && config.depthEnabled) {
+                        drawForeground(canvas)
+                    }
+                    if (splitDepth) {
+                        drawClock(canvas, ClockDrawPass.FRONT_ONLY)
+                    }
+                    if (::config.isInitialized && config.showDate) {
+                        drawDate(canvas)
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error drawing wallpaper", e)

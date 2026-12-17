@@ -61,7 +61,8 @@ data class WallpaperConfig(
     val dateAllCaps: Boolean = true,
     val dateBold: Boolean = false,
     val dateLiquidGlassEnabled: Boolean = true,
-    val dateFont: String = "Roboto"
+    val dateFont: String = "Roboto",
+    val liveDisplayTarget: String = "both" // "home" | "lock" | "both"
 ) {
     fun saveToSharedPreferences(
         context: Context,
@@ -117,6 +118,7 @@ data class WallpaperConfig(
             putBoolean("dateBold", dateBold)
             putBoolean("dateLiquidGlassEnabled", dateLiquidGlassEnabled)
             putString("dateFont", dateFont)
+            putString("liveDisplayTarget", liveDisplayTarget)
 
             commit()
         }
@@ -168,7 +170,8 @@ data class WallpaperConfig(
                 dateAllCaps = prefs.getBoolean("dateAllCaps", true),
                 dateBold = prefs.getBoolean("dateBold", false),
                 dateLiquidGlassEnabled = prefs.getBoolean("dateLiquidGlassEnabled", true),
-                dateFont = prefs.getString("dateFont", "Roboto") ?: "Roboto"
+                dateFont = prefs.getString("dateFont", "Roboto") ?: "Roboto",
+                liveDisplayTarget = prefs.getString("liveDisplayTarget", "both") ?: "both"
             )
         }
     }
