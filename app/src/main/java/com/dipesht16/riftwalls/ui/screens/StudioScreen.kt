@@ -16,7 +16,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -121,7 +125,9 @@ import com.dipesht16.riftwalls.ui.components.LocalAppBackdrop
 import com.dipesht16.riftwalls.ui.components.LocalLiquidGlassEnabled
 import com.dipesht16.riftwalls.ui.components.LocalLiquidGlassOpticalLens
 import com.dipesht16.riftwalls.ui.components.StudioSectionHeader
+import com.dipesht16.riftwalls.ui.components.StickersTabContent
 import com.dipesht16.riftwalls.ui.components.StudioColorPickerRow
+import com.dipesht16.riftwalls.ui.components.StudioGradientControls
 import com.dipesht16.riftwalls.ui.components.StudioToggleRow
 import com.dipesht16.riftwalls.ui.components.UnlockControlsHint
 import com.dipesht16.riftwalls.ui.components.WallpaperPreview
@@ -203,7 +209,7 @@ fun StudioScreen(
     }
 
     val tabs = remember {
-        listOf("Basics", "Typography", "Effects", "Transform", "Date", "Date Style")
+        listOf("Basics", "Typography", "Effects", "Transform", "Date", "Date Style", "Stickers")
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -548,11 +554,44 @@ fun StudioScreen(
                         },
                     contentAlignment = Alignment.Center
                 ) {
+                    val latestConfig by androidx.compose.runtime.rememberUpdatedState(wallpaperConfig)
+                    val latestOnConfigChanged by androidx.compose.runtime.rememberUpdatedState(onConfigChanged)
                     WallpaperPreview(
                         data = wallpaperData,
                         config = wallpaperConfig,
                         showFrame = true,
-                        showGrid = appSettings.showGrid
+                        showGrid = appSettings.showGrid,
+                        modifier = if (hasImage && !isLoading) {
+                            Modifier.pointerInput(wallpaperData.originalImagePath) {
+                                awaitEachGesture {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        if (event.changes.size >= 2) {
+                                            val zoom = event.calculateZoom()
+                                            val pan = event.calculatePan()
+                                            val cur = latestConfig
+                                            val newScale = (cur.photoScale * zoom).coerceIn(1f, 3f)
+                                            val maxOffset = ((newScale - 1f) * 0.9f).coerceAtLeast(0f)
+                                            val w = size.width.toFloat().coerceAtLeast(1f)
+                                            val h = size.height.toFloat().coerceAtLeast(1f)
+                                            val newOx = (cur.photoOffsetX + (pan.x / (w * 0.5f)))
+                                                .coerceIn(-maxOffset, maxOffset)
+                                            val newOy = (cur.photoOffsetY + (pan.y / (h * 0.5f)))
+                                                .coerceIn(-maxOffset, maxOffset)
+                                            latestOnConfigChanged(
+                                                cur.copy(
+                                                    photoScale = newScale,
+                                                    photoOffsetX = if (newScale <= 1.01f) 0f else newOx,
+                                                    photoOffsetY = if (newScale <= 1.01f) 0f else newOy
+                                                )
+                                            )
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                }
+                            }
+                        } else Modifier
                     )
 
                     if (hasImage && !isLoading) {
@@ -889,6 +928,14 @@ fun StudioScreen(
                             3 -> TransformTabContent(wallpaperConfig, hasImage, onConfigChanged)
                             4 -> DateTabContent(wallpaperConfig, hasImage, onConfigChanged)
                             5 -> DateSettingsTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            6 -> StickersTabContent(
+                                config = wallpaperConfig,
+                                isEnabled = hasImage,
+                                onConfigChanged = onConfigChanged,
+                                onShowMessage = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                }
+                            )
                         }
                     }
                 }
@@ -1142,6 +1189,64 @@ private fun BasicsTabContent(
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(is24HourFormat = it)) }
         )
+
+        Spacer(modifier = Modifier.height(22.dp))
+        Text(
+            text = "Photo Framing",
+            color = if (isEnabled) Color.White else Color.Gray,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "Pinch with two fingers on the preview or adjust below",
+            color = AppColors.TextSecondary,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+        )
+        DepthSliderRow(
+            label = "Photo Zoom",
+            valueText = String.format("%.2fx", config.photoScale),
+            value = config.photoScale,
+            min = 1.0f,
+            max = 3.0f,
+            isEnabled = isEnabled,
+            onValueChange = { scale ->
+                val maxOffset = ((scale - 1f) * 0.9f).coerceAtLeast(0f)
+                onConfigChanged(
+                    config.copy(
+                        photoScale = scale,
+                        photoOffsetX = if (scale <= 1.01f) 0f else config.photoOffsetX.coerceIn(-maxOffset, maxOffset),
+                        photoOffsetY = if (scale <= 1.01f) 0f else config.photoOffsetY.coerceIn(-maxOffset, maxOffset)
+                    )
+                )
+            },
+            onReset = {
+                onConfigChanged(config.copy(photoScale = 1.0f, photoOffsetX = 0f, photoOffsetY = 0f))
+            }
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        DepthSliderRow(
+            label = "Photo Pan X",
+            valueText = "${(config.photoOffsetX * 100f).roundToInt()}%",
+            value = config.photoOffsetX,
+            min = -1f,
+            max = 1f,
+            isEnabled = isEnabled && config.photoScale > 1.01f,
+            onValueChange = { onConfigChanged(config.copy(photoOffsetX = it)) },
+            onReset = { onConfigChanged(config.copy(photoOffsetX = 0f)) }
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        DepthSliderRow(
+            label = "Photo Pan Y",
+            valueText = "${(config.photoOffsetY * 100f).roundToInt()}%",
+            value = config.photoOffsetY,
+            min = -1f,
+            max = 1f,
+            isEnabled = isEnabled && config.photoScale > 1.01f,
+            onValueChange = { onConfigChanged(config.copy(photoOffsetY = it)) },
+            onReset = { onConfigChanged(config.copy(photoOffsetY = 0f)) }
+        )
+
         if (!isEnabled) UnlockControlsHint()
     }
 }
@@ -1175,8 +1280,52 @@ private fun TypographyTabContent(
             title = "Font Color",
             selectedColor = config.fontColor,
             defaultColor = -1,
-            isEnabled = isEnabled,
-            onColorSelected = { onConfigChanged(config.copy(fontColor = it)) }
+            isEnabled = isEnabled && !config.clockGradientEnabled,
+            onColorSelected = {
+                onConfigChanged(config.copy(fontColor = it, clockGradientEnabled = false))
+            }
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+        StudioGradientControls(
+            label = "Clock Gradient",
+            subtitle = "Blend two colors across the clock",
+            enabled = config.clockGradientEnabled,
+            isSectionEnabled = isEnabled,
+            startColor = config.fontColor,
+            endColor = config.secondaryColor ?: 0xFFFF00C8.toInt(),
+            angle = config.clockGradientAngle,
+            onToggle = { checked ->
+                onConfigChanged(
+                    config.copy(
+                        clockGradientEnabled = checked,
+                        secondaryColor = if (checked) (config.secondaryColor ?: 0xFFFF00C8.toInt()) else config.secondaryColor
+                    )
+                )
+            },
+            onStartColorChanged = { start ->
+                onConfigChanged(config.copy(fontColor = start))
+            },
+            onEndColorChanged = { end ->
+                onConfigChanged(config.copy(secondaryColor = end))
+            },
+            onSwapColors = {
+                val oldEnd = config.secondaryColor ?: 0xFFFF00C8.toInt()
+                onConfigChanged(config.copy(fontColor = oldEnd, secondaryColor = config.fontColor))
+            },
+            onAngleChanged = { angle ->
+                onConfigChanged(config.copy(clockGradientAngle = angle))
+            },
+            onPresetSelected = { start, end, angle ->
+                onConfigChanged(
+                    config.copy(
+                        clockGradientEnabled = true,
+                        fontColor = start,
+                        secondaryColor = end,
+                        clockGradientAngle = angle
+                    )
+                )
+            }
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -1488,6 +1637,66 @@ private fun EffectsTabContent(
                 isEnabled = isEnabled,
                 onValueChange = { onConfigChanged(config.copy(atmosphericLuma = it)) },
                 onReset = { onConfigChanged(config.copy(atmosphericLuma = 1.2f)) }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(22.dp))
+        Text(
+            text = "Live Motion",
+            color = if (isEnabled) Color.White else Color.Gray,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        val isAnimated = config.animatedGradientEnabled || config.glassShimmerEnabled
+        val isSeconds = config.clockFormat.contains("SS")
+        val (badgeLabel, badgeColor) = when {
+            isAnimated -> "Battery: Low–Moderate · Pauses on screen off & Battery Saver" to AppColors.AccentGold
+            isSeconds -> "Battery: Low · Updates every second" to AppColors.AccentGold
+            else -> "Battery: Ultra-Low · 1 redraw/min" to Color(0xFF4ADE80)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(badgeColor.copy(alpha = 0.12f))
+                .border(0.8.dp, badgeColor.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = badgeLabel,
+                color = badgeColor,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        StudioToggleRow(
+            label = "Animated Gradient",
+            subtitle = "Gentle breathing angle shift when screen is awake",
+            checked = config.animatedGradientEnabled,
+            isEnabled = isEnabled,
+            onCheckedChange = { onConfigChanged(config.copy(animatedGradientEnabled = it)) }
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        StudioToggleRow(
+            label = "Glass Shimmer",
+            subtitle = "Subtle catchlight sweep across Liquid Glass digits",
+            checked = config.glassShimmerEnabled,
+            isEnabled = isEnabled && config.liquidGlassClockEnabled,
+            onCheckedChange = { onConfigChanged(config.copy(glassShimmerEnabled = it)) }
+        )
+        if (config.animatedGradientEnabled || config.glassShimmerEnabled) {
+            Spacer(modifier = Modifier.height(12.dp))
+            DepthSliderRow(
+                label = "Animation Speed",
+                valueText = String.format("%.1fx", config.animationSpeed),
+                value = config.animationSpeed,
+                min = 0.3f,
+                max = 2.5f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(animationSpeed = it)) },
+                onReset = { onConfigChanged(config.copy(animationSpeed = 1.0f)) }
             )
         }
 

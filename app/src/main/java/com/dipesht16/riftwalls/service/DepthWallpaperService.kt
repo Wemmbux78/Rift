@@ -47,6 +47,7 @@ class DepthWallpaperService : WallpaperService() {
         private var backgroundBitmap: Bitmap? = null
         private var foregroundBitmap: Bitmap? = null
         private var foregroundShadowBitmap: Bitmap? = null
+        private val stickerBitmaps = mutableMapOf<String, Bitmap>()
         private var shadowOffsetX: Float = 0f
         private var shadowOffsetY: Float = 0f
 
@@ -68,9 +69,13 @@ class DepthWallpaperService : WallpaperService() {
         private var canvasWidth: Int = 0
         private var canvasHeight: Int = 0
         private var isVisible = false
+        private var animStartTimeMs: Long = System.currentTimeMillis()
 
         private val keyguardManager by lazy {
             getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        }
+        private val powerManager by lazy {
+            getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
         }
         private val lockStateReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
@@ -305,8 +310,31 @@ class DepthWallpaperService : WallpaperService() {
             foregroundBitmap = null
             foregroundShadowBitmap?.recycle()
             foregroundShadowBitmap = null
+            stickerBitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
+            stickerBitmaps.clear()
+            ClockGlassRenderer.clearCache()
             loadedBgPath = null
             loadedFgPath = null
+        }
+
+        private fun shouldAnimateNow(): Boolean {
+            if (!isVisible || !::config.isInitialized) return false
+            if (!config.animatedGradientEnabled && !config.glassShimmerEnabled) return false
+            // Respect Android Battery Saver — pause animations automatically
+            if (powerManager?.isPowerSaveMode == true) return false
+            val isLocked = keyguardManager?.isKeyguardLocked ?: false
+            return when (config.liveDisplayTarget) {
+                "lock" -> isLocked
+                "home" -> !isLocked
+                else -> true
+            }
+        }
+
+        private fun getCurrentAnimPhase(): Float {
+            if (!shouldAnimateNow()) return 0f
+            val durationMs = (5000f / config.animationSpeed.coerceIn(0.25f, 3f)).coerceAtLeast(1500f)
+            val elapsed = (System.currentTimeMillis() - animStartTimeMs).toFloat()
+            return (elapsed % durationMs) / durationMs
         }
 
         private fun drawWallpaper() {
@@ -326,6 +354,7 @@ class DepthWallpaperService : WallpaperService() {
                 surfaceHolder.lockCanvas()
             } ?: return
             try {
+                val animPhase = getCurrentAnimPhase()
                 drawBackground(canvas)
                 val isLocked = keyguardManager?.isKeyguardLocked ?: false
                 val target = if (::config.isInitialized) config.liveDisplayTarget else "both"
@@ -336,15 +365,43 @@ class DepthWallpaperService : WallpaperService() {
                 }
                 if (showDepthClock) {
                     val splitDepth = ::config.isInitialized && config.depthEnabled && config.depthMode != "Standard"
-                    drawClock(canvas, if (splitDepth) ClockDrawPass.BACK_ONLY else ClockDrawPass.ALL)
+                    drawClock(canvas, if (splitDepth) ClockDrawPass.BACK_ONLY else ClockDrawPass.ALL, animPhase)
+                    if (::config.isInitialized && config.stickers.any { it.layer == "behind_subject" }) {
+                        ClockGlassRenderer.drawStickersLayer(
+                            canvas, canvasWidth, canvasHeight, config.stickers, "behind_subject", ::resolveStickerBitmap
+                        )
+                    }
                     if (::config.isInitialized && config.depthEnabled) {
                         drawForeground(canvas)
                     }
                     if (splitDepth) {
-                        drawClock(canvas, ClockDrawPass.FRONT_ONLY)
+                        drawClock(canvas, ClockDrawPass.FRONT_ONLY, animPhase)
+                    }
+                    if (::config.isInitialized && config.stickers.any { it.layer == "in_front" }) {
+                        ClockGlassRenderer.drawStickersLayer(
+                            canvas, canvasWidth, canvasHeight, config.stickers, "in_front", ::resolveStickerBitmap
+                        )
                     }
                     if (::config.isInitialized && config.showDate) {
                         drawDate(canvas)
+                    }
+                    if (::config.isInitialized && config.customTextEnabled && config.customText.isNotBlank()) {
+                        val batteryPct = if (config.customText.contains("{BATTERY}", ignoreCase = true)) {
+                            ClockGlassRenderer.readBatteryPercent(this@DepthWallpaperService)
+                        } else null
+                        val hudTypeface = FontHelper.getTypeface(this@DepthWallpaperService, config.dateFont)
+                        ClockGlassRenderer.drawCustomTextLayer(
+                            canvas = canvas,
+                            canvasWidth = canvasWidth,
+                            canvasHeight = canvasHeight,
+                            density = resources.displayMetrics.density,
+                            rawText = config.customText,
+                            config = config,
+                            typeface = hudTypeface,
+                            backgroundBitmap = backgroundBitmap,
+                            batteryPercent = batteryPct,
+                            animPhase = animPhase
+                        )
                     }
                 }
             } catch (e: Exception) {
@@ -357,14 +414,21 @@ class DepthWallpaperService : WallpaperService() {
         private fun drawBackground(canvas: Canvas) {
             val bg = backgroundBitmap
             if (bg != null && !bg.isRecycled) {
+                canvas.save()
+                val scale = if (::config.isInitialized) config.photoScale.coerceIn(1f, 3f) else 1f
+                val ox = if (::config.isInitialized) config.photoOffsetX else 0f
+                val oy = if (::config.isInitialized) config.photoOffsetY else 0f
+                canvas.translate(ox * canvasWidth * 0.5f, oy * canvasHeight * 0.5f)
+                canvas.scale(scale, scale, canvasWidth / 2f, canvasHeight / 2f)
                 destRect.set(0, 0, canvasWidth, canvasHeight)
                 canvas.drawBitmap(bg, null, destRect, bitmapPaint)
+                canvas.restore()
             } else {
                 canvas.drawColor(Color.parseColor("#121212"))
             }
         }
 
-        private fun drawClock(canvas: Canvas, pass: ClockDrawPass = ClockDrawPass.ALL) {
+        private fun drawClock(canvas: Canvas, pass: ClockDrawPass = ClockDrawPass.ALL, animPhase: Float = 0f) {
             val time = getCurrentTime()
             val density = resources.displayMetrics.density
             ClockGlassRenderer.drawClockLayer(
@@ -376,7 +440,8 @@ class DepthWallpaperService : WallpaperService() {
                 config = config,
                 typeface = FontHelper.getTypeface(this@DepthWallpaperService, config.fontFamily),
                 backgroundBitmap = backgroundBitmap,
-                pass = pass
+                pass = pass,
+                animPhase = animPhase
             )
         }
 
@@ -396,15 +461,33 @@ class DepthWallpaperService : WallpaperService() {
             }
         }
 
+        private fun resolveStickerBitmap(path: String): Bitmap? {
+            stickerBitmaps[path]?.let { if (!it.isRecycled) return it }
+            return try {
+                val file = java.io.File(path)
+                if (!file.exists()) return null
+                android.graphics.BitmapFactory.decodeFile(path)?.also { stickerBitmaps[path] = it }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
         private fun drawForeground(canvas: Canvas) {
             val fg = foregroundBitmap
             if (fg != null && !fg.isRecycled) {
+                canvas.save()
+                val scale = if (::config.isInitialized) config.photoScale.coerceIn(1f, 3f) else 1f
+                val ox = if (::config.isInitialized) config.photoOffsetX else 0f
+                val oy = if (::config.isInitialized) config.photoOffsetY else 0f
+                canvas.translate(ox * canvasWidth * 0.5f, oy * canvasHeight * 0.5f)
+                canvas.scale(scale, scale, canvasWidth / 2f, canvasHeight / 2f)
                 val shadow = foregroundShadowBitmap
                 if (shadow != null && !shadow.isRecycled) {
                     canvas.drawBitmap(shadow, shadowOffsetX, shadowOffsetY, shadowPaint)
                 }
                 destRect.set(0, 0, canvasWidth, canvasHeight)
                 canvas.drawBitmap(fg, null, destRect, bitmapPaint)
+                canvas.restore()
             }
         }
 
@@ -423,6 +506,11 @@ class DepthWallpaperService : WallpaperService() {
 
         private fun scheduleNextUpdate() {
             if (!isVisible) return
+            if (shouldAnimateNow()) {
+                // ~12 fps is smooth for slow breathing gradients/shimmer with much lower battery use
+                handler.postDelayed(updateRunnable, 85L)
+                return
+            }
             val intervalMs = getUpdateInterval()
             if (intervalMs == 1000L) {
                 handler.postDelayed(updateRunnable, 1000L)

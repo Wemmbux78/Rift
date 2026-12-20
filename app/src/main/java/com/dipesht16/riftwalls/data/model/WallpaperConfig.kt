@@ -2,6 +2,20 @@ package com.dipesht16.riftwalls.data.model
 
 import android.content.Context
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class StickerItem(
+    val id: String,
+    val imagePath: String,
+    val x: Float = 0.50f,
+    val y: Float = 0.50f,
+    val scale: Float = 0.36f,
+    val rotation: Float = 0.0f,
+    val opacity: Float = 1.0f,
+    val layer: String = "behind_subject" // "behind_subject" | "in_front"
+)
 
 /**
  * Configuration for the depth wallpaper clock, effects, transforms, and date widget.
@@ -22,6 +36,16 @@ data class WallpaperConfig(
     val letterSpacing: Float = 0.0f,
     val clockLineSpacing: Float = 0.90f,
     val secondaryColor: Int? = null,
+    val clockGradientEnabled: Boolean = false,
+    val clockGradientAngle: Float = 90f,
+    val animatedGradientEnabled: Boolean = false,
+    val glassShimmerEnabled: Boolean = false,
+    val animationSpeed: Float = 1.0f,
+
+    // Photo Framing (Zoom & Pan for both background & foreground cutout)
+    val photoScale: Float = 1.0f,
+    val photoOffsetX: Float = 0.0f,
+    val photoOffsetY: Float = 0.0f,
 
     // Effects
     val textOpacity: Float = 1.0f,
@@ -57,12 +81,27 @@ data class WallpaperConfig(
     val dateHorizontalPos: Float = 0.50f,
     val dateVerticalPos: Float = 0.205f,
     val dateColor: Int = -1, // 0xFFFFFFFF
+    val dateGradientEnabled: Boolean = false,
+    val dateSecondaryColor: Int? = null,
+    val dateGradientAngle: Float = 90f,
     val dateFormat: String = "EEE, MMM dd",
     val dateAllCaps: Boolean = true,
     val dateBold: Boolean = false,
     val dateLiquidGlassEnabled: Boolean = true,
     val dateFont: String = "Roboto",
-    val liveDisplayTarget: String = "both" // "home" | "lock" | "both"
+    val liveDisplayTarget: String = "both", // "home" | "lock" | "both"
+
+    // Custom Text / Second Widget Slot
+    val customTextEnabled: Boolean = false,
+    val customText: String = "",
+    val customTextHorizontalPos: Float = 0.50f,
+    val customTextVerticalPos: Float = 0.72f,
+    val customTextSize: Float = 0.036f,
+    val customTextColor: Int = -1,
+    val customTextAllCaps: Boolean = false,
+
+    // Custom Stickers (user-imported PNG/WebP or cutout stickers cached on device)
+    val stickers: List<StickerItem> = emptyList()
 ) {
     fun saveToSharedPreferences(
         context: Context,
@@ -79,6 +118,19 @@ data class WallpaperConfig(
             putBoolean("is24HourFormat", is24HourFormat)
             putString("fontFamily", fontFamily)
             putInt("fontColor", fontColor)
+            putBoolean("clockGradientEnabled", clockGradientEnabled)
+            if (secondaryColor != null) {
+                putInt("secondaryColor", secondaryColor)
+            } else {
+                remove("secondaryColor")
+            }
+            putFloat("clockGradientAngle", clockGradientAngle)
+            putBoolean("animatedGradientEnabled", animatedGradientEnabled)
+            putBoolean("glassShimmerEnabled", glassShimmerEnabled)
+            putFloat("animationSpeed", animationSpeed)
+            putFloat("photoScale", photoScale)
+            putFloat("photoOffsetX", photoOffsetX)
+            putFloat("photoOffsetY", photoOffsetY)
 
             putFloat("letterSpacing", letterSpacing)
             putFloat("clockLineSpacing", clockLineSpacing)
@@ -113,12 +165,27 @@ data class WallpaperConfig(
             putFloat("dateHorizontalPos", dateHorizontalPos)
             putFloat("dateVerticalPos", dateVerticalPos)
             putInt("dateColor", dateColor)
+            putBoolean("dateGradientEnabled", dateGradientEnabled)
+            if (dateSecondaryColor != null) {
+                putInt("dateSecondaryColor", dateSecondaryColor)
+            } else {
+                remove("dateSecondaryColor")
+            }
+            putFloat("dateGradientAngle", dateGradientAngle)
             putString("dateFormat", dateFormat)
             putBoolean("dateAllCaps", dateAllCaps)
             putBoolean("dateBold", dateBold)
             putBoolean("dateLiquidGlassEnabled", dateLiquidGlassEnabled)
             putString("dateFont", dateFont)
             putString("liveDisplayTarget", liveDisplayTarget)
+            putBoolean("customTextEnabled", customTextEnabled)
+            putString("customText", customText)
+            putFloat("customTextHorizontalPos", customTextHorizontalPos)
+            putFloat("customTextVerticalPos", customTextVerticalPos)
+            putFloat("customTextSize", customTextSize)
+            putInt("customTextColor", customTextColor)
+            putBoolean("customTextAllCaps", customTextAllCaps)
+            putString("stickersJson", stickerJson.encodeToString(stickers))
 
             commit()
         }
@@ -137,6 +204,15 @@ data class WallpaperConfig(
                 is24HourFormat = prefs.getBoolean("is24HourFormat", false),
                 fontFamily = prefs.getString("fontFamily", "Roboto") ?: "Roboto",
                 fontColor = prefs.getInt("fontColor", -1),
+                secondaryColor = if (prefs.contains("secondaryColor")) prefs.getInt("secondaryColor", -1) else null,
+                clockGradientEnabled = prefs.getBoolean("clockGradientEnabled", false),
+                clockGradientAngle = prefs.getFloat("clockGradientAngle", 90f),
+                animatedGradientEnabled = prefs.getBoolean("animatedGradientEnabled", false),
+                glassShimmerEnabled = prefs.getBoolean("glassShimmerEnabled", false),
+                animationSpeed = prefs.getFloat("animationSpeed", 1.0f),
+                photoScale = prefs.getFloat("photoScale", 1.0f),
+                photoOffsetX = prefs.getFloat("photoOffsetX", 0.0f),
+                photoOffsetY = prefs.getFloat("photoOffsetY", 0.0f),
                 letterSpacing = prefs.getFloat("letterSpacing", 0.0f),
                 clockLineSpacing = prefs.getFloat("clockLineSpacing", 0.90f),
                 textOpacity = prefs.getFloat("textOpacity", 1.0f),
@@ -166,13 +242,31 @@ data class WallpaperConfig(
                 dateHorizontalPos = prefs.getFloat("dateHorizontalPos", 0.50f),
                 dateVerticalPos = prefs.getFloat("dateVerticalPos", 0.205f),
                 dateColor = prefs.getInt("dateColor", -1),
+                dateGradientEnabled = prefs.getBoolean("dateGradientEnabled", false),
+                dateSecondaryColor = if (prefs.contains("dateSecondaryColor")) prefs.getInt("dateSecondaryColor", -1) else null,
+                dateGradientAngle = prefs.getFloat("dateGradientAngle", 90f),
                 dateFormat = prefs.getString("dateFormat", "EEE, MMM dd") ?: "EEE, MMM dd",
                 dateAllCaps = prefs.getBoolean("dateAllCaps", true),
                 dateBold = prefs.getBoolean("dateBold", false),
                 dateLiquidGlassEnabled = prefs.getBoolean("dateLiquidGlassEnabled", true),
                 dateFont = prefs.getString("dateFont", "Roboto") ?: "Roboto",
-                liveDisplayTarget = prefs.getString("liveDisplayTarget", "both") ?: "both"
+                liveDisplayTarget = prefs.getString("liveDisplayTarget", "both") ?: "both",
+                customTextEnabled = prefs.getBoolean("customTextEnabled", false),
+                customText = prefs.getString("customText", "") ?: "",
+                customTextHorizontalPos = prefs.getFloat("customTextHorizontalPos", 0.50f),
+                customTextVerticalPos = prefs.getFloat("customTextVerticalPos", 0.72f),
+                customTextSize = prefs.getFloat("customTextSize", 0.036f),
+                customTextColor = prefs.getInt("customTextColor", -1),
+                customTextAllCaps = prefs.getBoolean("customTextAllCaps", false),
+                stickers = try {
+                    val raw = prefs.getString("stickersJson", null)
+                    if (!raw.isNullOrBlank()) stickerJson.decodeFromString<List<StickerItem>>(raw) else emptyList()
+                } catch (_: Exception) {
+                    emptyList()
+                }
             )
         }
+
+        private val stickerJson = Json { ignoreUnknownKeys = true }
     }
 }

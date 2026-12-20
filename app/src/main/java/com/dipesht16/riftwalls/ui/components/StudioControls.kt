@@ -42,6 +42,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -678,6 +680,90 @@ fun DateTabContent(
             )
         }
 
+        Spacer(modifier = Modifier.height(26.dp))
+        Text(
+            text = "Custom Text Slot",
+            color = if (isEnabled) Color.White else Color.Gray,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        StudioToggleRow(
+            label = "Enable Custom Text",
+            subtitle = "Quote, name, or use {BATTERY} for live battery %",
+            checked = config.customTextEnabled,
+            isEnabled = isEnabled,
+            onCheckedChange = { onConfigChanged(config.copy(customTextEnabled = it)) }
+        )
+        if (config.customTextEnabled) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = config.customText,
+                onValueChange = { onConfigChanged(config.copy(customText = it.take(48))) },
+                singleLine = true,
+                enabled = isEnabled,
+                placeholder = { Text("e.g. Stay Focused • {BATTERY}", color = AppColors.TextMuted, fontSize = 13.sp) },
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = AppColors.AccentGold,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
+                    focusedTextColor = AppColors.TextPrimary,
+                    unfocusedTextColor = AppColors.TextPrimary,
+                    cursorColor = AppColors.AccentGold
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            StudioToggleRow(
+                label = "All Caps",
+                subtitle = "Display custom text in uppercase",
+                checked = config.customTextAllCaps,
+                isEnabled = isEnabled,
+                onCheckedChange = { onConfigChanged(config.copy(customTextAllCaps = it)) }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            StudioColorPickerRow(
+                title = "Text Color",
+                selectedColor = config.customTextColor,
+                defaultColor = -1,
+                isEnabled = isEnabled,
+                onColorSelected = { onConfigChanged(config.copy(customTextColor = it)) }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            DepthSliderRow(
+                label = "Text Size",
+                valueText = String.format("%.1f%%", config.customTextSize * 100f),
+                value = config.customTextSize,
+                min = 0.018f,
+                max = 0.09f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(customTextSize = it)) },
+                onReset = { onConfigChanged(config.copy(customTextSize = 0.036f)) }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            DepthSliderRow(
+                label = "Text Position Y",
+                valueText = "${(config.customTextVerticalPos * 100f).roundToInt()}%",
+                value = config.customTextVerticalPos,
+                min = 0.02f,
+                max = 0.94f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(customTextVerticalPos = it)) },
+                onReset = { onConfigChanged(config.copy(customTextVerticalPos = 0.72f)) }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            DepthSliderRow(
+                label = "Text Position X",
+                valueText = "${(config.customTextHorizontalPos * 100f).roundToInt()}%",
+                value = config.customTextHorizontalPos,
+                min = 0.1f,
+                max = 0.9f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(customTextHorizontalPos = it)) },
+                onReset = { onConfigChanged(config.copy(customTextHorizontalPos = 0.50f)) }
+            )
+        }
+
         if (!isEnabled) UnlockControlsHint()
     }
 }
@@ -720,8 +806,52 @@ fun DateSettingsTabContent(
             title = "Date Color",
             selectedColor = config.dateColor,
             defaultColor = -1,
-            isEnabled = dateStyleEnabled,
-            onColorSelected = { onConfigChanged(config.copy(dateColor = it)) }
+            isEnabled = dateStyleEnabled && !config.dateGradientEnabled,
+            onColorSelected = {
+                onConfigChanged(config.copy(dateColor = it, dateGradientEnabled = false))
+            }
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+        StudioGradientControls(
+            label = "Date Gradient",
+            subtitle = "Blend two colors across the date",
+            enabled = config.dateGradientEnabled,
+            isSectionEnabled = dateStyleEnabled,
+            startColor = config.dateColor,
+            endColor = config.dateSecondaryColor ?: 0xFFFF00C8.toInt(),
+            angle = config.dateGradientAngle,
+            onToggle = { checked ->
+                onConfigChanged(
+                    config.copy(
+                        dateGradientEnabled = checked,
+                        dateSecondaryColor = if (checked) (config.dateSecondaryColor ?: 0xFFFF00C8.toInt()) else config.dateSecondaryColor
+                    )
+                )
+            },
+            onStartColorChanged = { start ->
+                onConfigChanged(config.copy(dateColor = start))
+            },
+            onEndColorChanged = { end ->
+                onConfigChanged(config.copy(dateSecondaryColor = end))
+            },
+            onSwapColors = {
+                val oldEnd = config.dateSecondaryColor ?: 0xFFFF00C8.toInt()
+                onConfigChanged(config.copy(dateColor = oldEnd, dateSecondaryColor = config.dateColor))
+            },
+            onAngleChanged = { angle ->
+                onConfigChanged(config.copy(dateGradientAngle = angle))
+            },
+            onPresetSelected = { start, end, angle ->
+                onConfigChanged(
+                    config.copy(
+                        dateGradientEnabled = true,
+                        dateColor = start,
+                        dateSecondaryColor = end,
+                        dateGradientAngle = angle
+                    )
+                )
+            }
         )
 
         Spacer(modifier = Modifier.height(28.dp))

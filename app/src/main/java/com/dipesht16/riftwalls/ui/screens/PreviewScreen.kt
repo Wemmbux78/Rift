@@ -50,7 +50,6 @@ fun PreviewScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AppColors.PrimaryBg)
-            .safeDrawingPadding()
     ) {
         WallpaperPreview(
             data = data,
@@ -70,6 +69,7 @@ fun PreviewScreen(
             onClick = onClose,
             modifier = Modifier
                 .align(Alignment.TopEnd)
+                .safeDrawingPadding()
                 .padding(16.dp)
         )
 
@@ -77,6 +77,7 @@ fun PreviewScreen(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .safeDrawingPadding()
                 .padding(bottom = 8.dp)
                 .width(134.dp)
                 .height(5.dp)

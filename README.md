@@ -2,39 +2,50 @@
 
 <br/>
 
-<img src="Logo.png" alt="Rift app icon" width="180" />
+<img src="Logo.png" alt="Rift Walls app icon" width="180" />
 
-# Rift
+# Rift Walls
 
-### iOS-style depth effect live wallpapers for Android. AI subject cutout puts the clock behind your photo. Built with Kotlin, Jetpack Compose and ML Kit.
+### Build your own iOS-style depth wallpapers directly on Android — or explore ready-made designs.
+**On-device AI cutout · Liquid Glass clock · Custom Stickers · Live Gradients · Ultra-low battery usage**
 
 <br/>
 
 [![Latest release](https://img.shields.io/github/v/release/dipesht16/Rift?style=for-the-badge&labelColor=0d1117)](https://github.com/dipesht16/Rift/releases)
-[![License](https://img.shields.io/github/license/dipesht16/Rift?style=for-the-badge&labelColor=0d1117)](https://github.com/dipesht16/Rift/blob/main/LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/dipesht16/Rift/total?style=for-the-badge&labelColor=0d1117)](https://github.com/dipesht16/Rift/releases)
+[![Stars](https://img.shields.io/github/stars/dipesht16/Rift?style=for-the-badge&labelColor=0d1117)](https://github.com/dipesht16/Rift/stargazers)
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=0d1117)](#download)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=0d1117)](#tech-stack)
+[![License](https://img.shields.io/github/license/dipesht16/Rift?style=for-the-badge&labelColor=0d1117)](https://github.com/dipesht16/Rift/blob/main/LICENSE)
 
 <br/>
 
-[**Download**](#download) · [**Features**](#features) · [**Discussions**](https://github.com/dipesht16/Rift/discussions) · [**Tech Stack**](#tech-stack) · [**Build**](#build) · [**License**](#license)
+[**Download**](#download) · [**Why Rift Walls**](#why-rift) · [**Features**](#features) · [**Battery Usage**](#battery) · [**Report an Issue**](#issues) · [**Discussions**](https://github.com/dipesht16/Rift/discussions) · [**Build**](#build)
 
 </div>
 
 ---
 
-<div align="center">
+## <a id="why-rift"></a>Build Your Own Depth Wallpapers — No Editing Apps Needed
 
-<!-- Visual Showcase: Add your 3 screenshots to docs/screenshots/ and uncomment this table
+Most wallpaper apps only let you download static images. **Rift Walls is a complete on-device depth wallpaper builder**: pick *any* photo from your gallery, automatically separate the subject, refine the mask with a loupe brush or Circle to Add/Remove, layer a **3D Liquid Glass** or **gradient** clock behind (or split across) the subject, add custom stickers, and apply directly to your **Lock Screen, Home Screen, or both**.
+
+Don't feel like building from scratch? Open the **Explore** tab to browse curated, ready-to-apply depth wallpapers grouped by category.
+
+<!-- Visual Showcase: Add your screenshots to docs/screenshots/ and uncomment this table
+<div align="center">
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/liquid-glass-clock.png" alt="Liquid Glass Clock" width="240" /><br/><sub><b>Liquid Glass Clock</b></sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/studio-editor.png" alt="Studio Depth Editor" width="240" /><br/><sub><b>Studio Depth Editor</b></sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/live-preview.png" alt="Live Preview" width="240" /><br/><sub><b>Live Preview</b></sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/studio-editor.png" alt="Studio Depth Builder" width="240" /><br/><sub><b>Studio Depth Builder</b></sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/liquid-glass-clock.png" alt="Liquid Glass & Gradients" width="240" /><br/><sub><b>Liquid Glass & Gradients</b></sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/explore.png" alt="Explore Catalog" width="240" /><br/><sub><b>Explore Catalog</b></sub></td>
   </tr>
 </table>
+</div>
 -->
+
+---
+
+<div align="center">
 
 <h1><a id="features"></a>Features</h1>
 
@@ -42,34 +53,51 @@
   <tr>
     <td width="50%" valign="top">
 
-#### Depth & Live Wallpaper Engine
-- **AI Subject Segmentation** — automatically isolates foreground subjects using Google ML Kit (`play-services-mlkit-subject-segmentation`) so the clock sits cleanly behind the subject.
-- **Native `WallpaperService`** — layered Background → Clock → Foreground Cutout → Date HUD rendering in `DepthWallpaperService`, synced to minute boundaries and midnight rollovers.
-- **Manual Mask Editor** — refine cutouts with Brush & Eraser tools, Undo/Redo/Reset, and full-resolution PNG export.
-- **Zero-Idle-Drain Rendering** — pauses rendering when the screen is off and redraws immediately on wake.
+#### On-Device Depth Studio (7 Tabs)
+- **AI Subject Cutout** — automatic foreground separation using Google ML Kit, placing the clock cleanly behind your subject.
+- **Mask Refinement Tools** — **Circle to Add / Remove**, Brush & Eraser with a **real-time Magnifier Loupe**, Undo/Redo/Reset, and zoom/pan.
+- **Depth Modes** — `Standard` (behind subject), `Hours Forward`, and `Minutes Forward` for layered clock compositions.
+- **Photo Framing** — pinch with two fingers on the Studio preview (or use sliders) to zoom and pan both background and subject cutout 1:1.
 
-#### Explore & Catalog
-- **Explore, Collection & Favorites** — browse curated depth wallpapers grouped by category, save favorites, and preview them in a Liquid Glass bottom sheet before applying directly to your Lock/Home screen.
-- **Offline Preview Caching** — caches remote wallpaper assets locally with shimmering Liquid Glass skeleton loading.
+#### Clock, Gradients & Custom Text
+- **AGSL Liquid Glass Clock** — real-time optical refraction, adaptive edge stroke, atmospheric depth, shadows, glow, and optional diagonal **Glass Shimmer**.
+- **Standalone Gradient Controls** — dual-color linear gradients for both clock and date with live angle slider, quick directions, swap, curated presets, and optional **Animated Breathing Gradient**.
+- **Stacked & Custom Formats** — `HH:MM`, `HHMM`, `HH.MM`, `HH MM`, and stacked `HH/MM` with letter & line spacing, rotation, stretch, and 2D skews.
+- **Custom Text Slot** — add a quote, name, or live `{BATTERY}` token styled with the same font, gradient, and Liquid Glass renderer.
 
     </td>
     <td width="50%" valign="top">
 
-#### Studio Editor & Typography
-- **6 Customization Tabs** — Basics, Typography, Effects, Transform, Date, and Date Style with real-time `WallpaperPreview`.
-- **Open-Source Typography** — 24 Google Fonts (`Inter`, `Plus Jakarta Sans`, `Playfair Display`, `JetBrains Mono`, `Bebas Neue`, `Oswald`, etc.) plus bundled display & tall fonts.
-- **Liquid Glass & AGSL Shaders** — Android 13+ AGSL optical glass clock refraction, shadow, stroke, edge glow, atmospheric depth, rotation, stretch, and 2D skews.
-- **Date HUD** — customizable date format, size, position, color, All Caps, Bold, and Liquid Glass toggle.
+#### Custom Stickers (Local & Private)
+- **Import PNG / WebP** or **Cutout from Any Photo** using on-device AI — no sticker store or downloads required.
+- **My Stickers Device Library** — every sticker you import or create is cached locally on your device so you can reuse it across wallpapers anytime.
+- **Depth-Aware Layering** — place up to 5 stickers **Behind Subject** or **In Front**, with Size, Position, Rotation, and Opacity controls.
 
-#### Experience & Updates
-- **Liquid Glass UI** — frosted floating navigation bar with hold-glide gesture, scroll-to-top collapse, and 5 customizable app themes.
-- **In-App Self-Updater** — checks `version.json`, selects the best ABI APK (`arm64-v8a`, `armeabi-v7a`, `x86_64`, or `universal`), verifies SHA-256 checksums, and updates in-place without losing user data.
+#### Explore Catalog & Projects
+- **Explore, Collection & Favorites** — browse curated depth wallpapers by category, favorite your picks, and apply in seconds.
+- **Separate Apply Targets** — apply your depth wallpaper to **Home Screen**, **Lock Screen**, or **Both**.
+- **1:1 Preview Parity** — Studio Preview, Project Cards, Full Preview, and Live Wallpaper all share the exact same renderer.
+
+#### Modern Liquid Glass Experience
+- **Frosted Floating UI** — optical glass navigation bar, smooth scroll collapse, custom color picker sheet, and dark-first theming.
+- **Curated Font Library** — categorized display, tall, minimal, and playful fonts with live previews.
+- **Update Notifications** — checks GitHub releases for new versions with direct browser download links.
 
     </td>
   </tr>
 </table>
 
 </div>
+
+---
+
+## <a id="battery"></a>Battery-Friendly by Design
+
+Rift Walls is **not** a video wallpaper and runs **no background GPS, analytics, or network polling**.
+
+- **Default (Static) Mode:** Only redraws the clock **once per minute** (ultra-low battery usage) and pauses completely when your screen is off or you're inside another app.
+- **Optional Motion Mode:** When **Animated Gradient** or **Glass Shimmer** is enabled, it caches the frosted glass background, caps redraws to **~12 fps**, pauses when the current screen doesn't match your Home/Lock target, and **automatically pauses in Android Battery Saver**.
+- **Live Battery Impact Badge:** Studio shows your current wallpaper's estimated battery impact right inside **Effects → Live Motion**.
 
 ---
 
@@ -81,17 +109,28 @@
 &nbsp;
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/dipesht16/Rift" target="_blank" rel="noopener noreferrer"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="55"/></a>
 
-Grab the latest signed APK for your device architecture (`arm64-v8a`, `armeabi-v7a`, `x86_64`, or `universal`) from the [Releases](https://github.com/dipesht16/Rift/releases) page, or add Rift to **Obtainium** for automatic GitHub release tracking. Sideloading requires enabling **"Install unknown apps"** for your browser or installer.
+Grab the latest signed APK for your device (`arm64-v8a`, `armeabi-v7a`, `x86_64`, or `universal`) from the [Releases](https://github.com/dipesht16/Rift/releases) page, or track updates automatically with **Obtainium**.
+
+> **Enjoying Rift Walls?** Consider giving the repo a ⭐ **Star** or sharing your lock screen setup in [**GitHub Discussions**](https://github.com/dipesht16/Rift/discussions)!
 
 </div>
+
+---
+
+## <a id="issues"></a>Report an Issue or Request a Feature
+
+Found a bug, crash, or device-specific glitch? Please open an issue so it can be fixed quickly:
+
+- [**Open a Bug Report**](https://github.com/dipesht16/Rift/issues/new) *(include your device model, Android version, app version, and a screenshot or short screen recording if possible)*
+- [**Request a Feature or Share Your Setup**](https://github.com/dipesht16/Rift/discussions)
 
 ---
 
 ## <a id="tech-stack"></a>Tech Stack
 
 - **Language & UI**: Kotlin, Jetpack Compose (Material 3, Navigation Compose)
-- **Graphics & Motion**: Android 13+ AGSL Liquid Glass Shaders, Lottie Compose (`6.6.6`)
-- **ML & Imaging**: Google ML Kit Subject Segmentation (`16.0.0-beta1`), Coil (`2.7.0`)
+- **Graphics & Motion**: Android 13+ AGSL RuntimeShader (Liquid Glass & Shimmer), Lottie Compose
+- **ML & Imaging**: Google ML Kit Subject Segmentation (on-device), Coil
 - **Serialization & Build**: Kotlinx Serialization JSON, Gradle (`minSdk = 26`, `targetSdk = 35`)
 
 ---
