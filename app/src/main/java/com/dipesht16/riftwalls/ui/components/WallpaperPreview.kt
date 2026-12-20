@@ -9,7 +9,14 @@ import android.graphics.Typeface
 import com.dipesht16.riftwalls.service.BitmapLoader
 import com.dipesht16.riftwalls.service.ClockDrawPass
 import com.dipesht16.riftwalls.service.ClockGlassRenderer
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,6 +95,30 @@ fun WallpaperPreview(
             val widthPx = with(density) { maxWidth.toPx() }
             val heightPx = with(density) { maxHeight.toPx() }
 
+            val needsAnim = config.animatedGradientEnabled || config.glassShimmerEnabled
+            val animPhase = if (needsAnim) {
+                val infiniteTransition = rememberInfiniteTransition(label = "clockAnim")
+                val durationMs = (5000f / config.animationSpeed.coerceIn(0.25f, 3f)).roundToInt().coerceAtLeast(1500)
+                infiniteTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = durationMs, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "animPhase"
+                ).value
+            } else 0f
+
+            val photoTransformModifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = config.photoScale.coerceIn(1f, 3f)
+                    scaleY = config.photoScale.coerceIn(1f, 3f)
+                    translationX = config.photoOffsetX * widthPx * 0.5f
+                    translationY = config.photoOffsetY * heightPx * 0.5f
+                }
+
             // Layer 1: Background Image or Placeholder
             if (data.originalImagePath != null && File(data.originalImagePath).exists()) {
                 val bgRequest = remember(data.originalImagePath, widthPx) {
@@ -102,7 +133,7 @@ fun WallpaperPreview(
                     painter = bgPainter,
                     contentDescription = "Wallpaper background",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = photoTransformModifier
                 )
                 if (bgPainter.state is AsyncImagePainter.State.Loading) {
                     WallpaperSkeletonBox(
@@ -189,7 +220,33 @@ fun WallpaperPreview(
                             config = config,
                             typeface = typeface,
                             backgroundBitmap = bgForClock,
-                            pass = clockPass
+                            pass = clockPass,
+                            animPhase = animPhase
+                        )
+                    }
+                }
+            }
+
+            // Layer 2b: Custom Stickers (behind foreground subject)
+            val stickerBitmapMap = remember(config.stickers.map { it.imagePath }.distinct()) {
+                val map = mutableMapOf<String, Bitmap>()
+                config.stickers.forEach { item ->
+                    if (!map.containsKey(item.imagePath) && File(item.imagePath).exists()) {
+                        BitmapFactory.decodeFile(item.imagePath)?.let { map[item.imagePath] = it }
+                    }
+                }
+                map
+            }
+            if (config.stickers.any { it.layer == "behind_subject" }) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawIntoCanvas { canvas ->
+                        ClockGlassRenderer.drawStickersLayer(
+                            canvas = canvas.nativeCanvas,
+                            canvasWidth = size.width.roundToInt(),
+                            canvasHeight = size.height.roundToInt(),
+                            stickers = config.stickers,
+                            targetLayer = "behind_subject",
+                            resolveBitmap = { path -> stickerBitmapMap[path] }
                         )
                     }
                 }
@@ -212,7 +269,7 @@ fun WallpaperPreview(
                     painter = rememberAsyncImagePainter(fgRequest),
                     contentDescription = "Foreground subject",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = photoTransformModifier
                 )
             }
 
@@ -236,7 +293,24 @@ fun WallpaperPreview(
                             config = config,
                             typeface = typeface,
                             backgroundBitmap = bgForClock,
-                            pass = ClockDrawPass.FRONT_ONLY
+                            pass = ClockDrawPass.FRONT_ONLY,
+                            animPhase = animPhase
+                        )
+                    }
+                }
+            }
+
+            // Layer 3c: Custom Stickers (in front of subject & clock)
+            if (config.stickers.any { it.layer == "in_front" }) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawIntoCanvas { canvas ->
+                        ClockGlassRenderer.drawStickersLayer(
+                            canvas = canvas.nativeCanvas,
+                            canvasWidth = size.width.roundToInt(),
+                            canvasHeight = size.height.roundToInt(),
+                            stickers = config.stickers,
+                            targetLayer = "in_front",
+                            resolveBitmap = { path -> stickerBitmapMap[path] }
                         )
                     }
                 }
@@ -293,6 +367,35 @@ fun WallpaperPreview(
                             .fillMaxWidth()
                             .offset { IntOffset(dateOffsetX, dateY) }
                     )
+                }
+            }
+
+            // Layer 5: Custom Text / Second Widget Slot
+            if (config.customTextEnabled && config.customText.isNotBlank()) {
+                val batteryPct = remember(config.customTextEnabled, config.customText) {
+                    if (config.customText.contains("{BATTERY}", ignoreCase = true)) {
+                        ClockGlassRenderer.readBatteryPercent(context)
+                    } else null
+                }
+                val customTypeface = remember(config.dateFont) {
+                    FontHelper.getTypeface(context, config.dateFont)
+                }
+                val densityPx = density.density
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawIntoCanvas { canvas ->
+                        ClockGlassRenderer.drawCustomTextLayer(
+                            canvas = canvas.nativeCanvas,
+                            canvasWidth = size.width.roundToInt(),
+                            canvasHeight = size.height.roundToInt(),
+                            density = densityPx,
+                            rawText = config.customText,
+                            config = config,
+                            typeface = customTypeface,
+                            backgroundBitmap = bgForClock,
+                            batteryPercent = batteryPct,
+                            animPhase = animPhase
+                        )
+                    }
                 }
             }
 
@@ -362,9 +465,14 @@ fun renderProjectThumbnail(
     data: WallpaperData,
     config: WallpaperConfig,
     width: Int = 360,
-    height: Int = 780
+    height: Int = 0
 ): Bitmap? {
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val resolvedHeight = if (height > 0) {
+        height
+    } else {
+        (width.toFloat() / getRealScreenAspectRatio(context)).roundToInt().coerceAtLeast(1)
+    }
+    val bitmap = Bitmap.createBitmap(width, resolvedHeight, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bitmap)
     canvas.drawColor(android.graphics.Color.parseColor("#121212"))
 
@@ -372,7 +480,7 @@ fun renderProjectThumbnail(
     val bgForClock = if (bgPath != null && File(bgPath).exists()) {
         val bg = BitmapFactory.decodeFile(bgPath)
         if (bg != null) {
-            drawCenterCrop(canvas, bg, width, height)
+            drawCenterCrop(canvas, bg, width, resolvedHeight, config.photoScale, config.photoOffsetX, config.photoOffsetY)
             bg.recycle()
         }
         bitmap.copy(Bitmap.Config.ARGB_8888, false)
@@ -385,7 +493,7 @@ fun renderProjectThumbnail(
     ClockGlassRenderer.drawClockLayer(
         canvas = canvas,
         canvasWidth = width,
-        canvasHeight = height,
+        canvasHeight = resolvedHeight,
         density = density,
         timeText = thumbTime,
         config = config,
@@ -393,12 +501,21 @@ fun renderProjectThumbnail(
         backgroundBitmap = bgForClock,
         pass = if (config.depthEnabled && config.depthMode != "Standard") ClockDrawPass.BACK_ONLY else ClockDrawPass.ALL
     )
+    // Behind-subject stickers
+    val thumbStickerCache = mutableMapOf<String, Bitmap>()
+    fun resolveThumbSticker(path: String): Bitmap? {
+        thumbStickerCache[path]?.let { return it }
+        if (!File(path).exists()) return null
+        return BitmapFactory.decodeFile(path)?.also { thumbStickerCache[path] = it }
+    }
+    ClockGlassRenderer.drawStickersLayer(canvas, width, resolvedHeight, config.stickers, "behind_subject", ::resolveThumbSticker)
+
     // Foreground
     val fgPath = data.foregroundImagePath
     if (config.depthEnabled && fgPath != null && File(fgPath).exists()) {
         val fg = BitmapFactory.decodeFile(fgPath)
         if (fg != null) {
-            drawCenterCrop(canvas, fg, width, height)
+            drawCenterCrop(canvas, fg, width, resolvedHeight, config.photoScale, config.photoOffsetX, config.photoOffsetY)
             fg.recycle()
         }
     }
@@ -406,7 +523,7 @@ fun renderProjectThumbnail(
         ClockGlassRenderer.drawClockLayer(
             canvas = canvas,
             canvasWidth = width,
-            canvasHeight = height,
+            canvasHeight = resolvedHeight,
             density = density,
             timeText = thumbTime,
             config = config,
@@ -416,6 +533,10 @@ fun renderProjectThumbnail(
         )
     }
 
+    // In-front stickers
+    ClockGlassRenderer.drawStickersLayer(canvas, width, resolvedHeight, config.stickers, "in_front", ::resolveThumbSticker)
+    thumbStickerCache.values.forEach { if (!it.isRecycled) it.recycle() }
+
     // Date
     if (config.showDate) {
         val dateText = formatPreviewDate(config.dateFormat, config.dateAllCaps)
@@ -423,7 +544,7 @@ fun renderProjectThumbnail(
         ClockGlassRenderer.drawDateLayer(
             canvas = canvas,
             canvasWidth = width,
-            canvasHeight = height,
+            canvasHeight = resolvedHeight,
             density = density,
             dateText = dateText,
             config = config,
@@ -437,7 +558,15 @@ fun renderProjectThumbnail(
     return bitmap
 }
 
-private fun drawCenterCrop(canvas: android.graphics.Canvas, src: Bitmap, dstW: Int, dstH: Int) {
+private fun drawCenterCrop(
+    canvas: android.graphics.Canvas,
+    src: Bitmap,
+    dstW: Int,
+    dstH: Int,
+    scale: Float = 1f,
+    offsetX: Float = 0f,
+    offsetY: Float = 0f
+) {
     val srcRatio = src.width.toFloat() / src.height.toFloat()
     val dstRatio = dstW.toFloat() / dstH.toFloat()
     val srcRect = if (srcRatio > dstRatio) {
@@ -449,7 +578,12 @@ private fun drawCenterCrop(canvas: android.graphics.Canvas, src: Bitmap, dstW: I
         val top = (src.height - newH) / 2
         Rect(0, top, src.width, top + newH)
     }
+    canvas.save()
+    val safeScale = scale.coerceIn(1f, 3f)
+    canvas.translate(offsetX * dstW * 0.5f, offsetY * dstH * 0.5f)
+    canvas.scale(safeScale, safeScale, dstW / 2f, dstH / 2f)
     canvas.drawBitmap(src, srcRect, Rect(0, 0, dstW, dstH), null)
+    canvas.restore()
 }
 
 fun getRealScreenAspectRatio(context: Context): Float {
