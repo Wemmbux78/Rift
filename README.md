@@ -31,17 +31,26 @@ Most wallpaper apps only let you download static images. **Rift Walls is a compl
 
 Don't feel like building from scratch? Open the **Explore** tab to browse curated, ready-to-apply depth wallpapers grouped by category.
 
-<!-- Visual Showcase: Add your screenshots to docs/screenshots/ and uncomment this table
+<div align="center">
+  <img src="docs/screenshots/banner.png" alt="Rift Walls Showcase Banner" width="100%" />
+</div>
+
+<br/>
+
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/studio-editor.png" alt="Studio Depth Builder" width="240" /><br/><sub><b>Studio Depth Builder</b></sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/liquid-glass-clock.png" alt="Liquid Glass & Gradients" width="240" /><br/><sub><b>Liquid Glass & Gradients</b></sub></td>
-    <td align="center" width="33%"><img src="docs/screenshots/explore.png" alt="Explore Catalog" width="240" /><br/><sub><b>Explore Catalog</b></sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/01-liquid-glass-depth.png" alt="3D Liquid Glass Depth Clocks" width="240" /><br/><sub><b>3D Liquid Glass Clocks</b></sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/02-studio-builder.png" alt="On-Device Depth Studio" width="240" /><br/><sub><b>Build From Any Photo</b></sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/03-live-motion.png" alt="Battery-Safe Live Motion" width="240" /><br/><sub><b>Motion With Zero Drain</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/04-custom-stickers.png" alt="Custom Depth Stickers" width="240" /><br/><sub><b>Custom Depth Stickers</b></sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/05-explore-catalog.png" alt="Explore Catalog" width="240" /><br/><sub><b>Explore Curated Drops</b></sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/06-one-tap-apply.png" alt="One-Tap Apply" width="240" /><br/><sub><b>Preview Live & Apply Fast</b></sub></td>
   </tr>
 </table>
 </div>
--->
 
 ---
 
