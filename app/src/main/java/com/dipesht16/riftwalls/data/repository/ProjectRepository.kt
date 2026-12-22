@@ -1,8 +1,11 @@
 package com.dipesht16.riftwalls.data.repository
 
 import android.content.Context
+import com.dipesht16.riftwalls.data.model.WallpaperConfig
+import com.dipesht16.riftwalls.data.model.WallpaperData
 import com.dipesht16.riftwalls.data.model.WallpaperProject
 import com.dipesht16.riftwalls.data.service.FileManager
+import com.dipesht16.riftwalls.ui.components.renderProjectThumbnail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -86,7 +89,67 @@ class ProjectRepository(private val context: Context) {
         saveProject(copy)
     }
 
-    suspend fun deleteProject(id: String) = withContext(Dispatchers.IO) {
+    companion object {
+        const val ACTIVE_EXPLORE_PROJECT_ID = "active_explore_wallpaper"
+    }
+
+    suspend fun saveImportedProject(
+        name: String,
+        originalPath: String?,
+        foregroundPath: String?,
+        config: WallpaperConfig,
+        setAsActive: Boolean = true
+    ): WallpaperProject = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val copiedOriginal = copyFile(originalPath, "original") ?: originalPath
+        val copiedForeground = copyFile(foregroundPath, "foreground") ?: foregroundPath
+        val localData = WallpaperData(
+            originalImagePath = copiedOriginal,
+            sourceImagePath = copiedOriginal,
+            foregroundImagePath = copiedForeground
+        )
+        val thumbPath = renderProjectThumbnail(context, localData, config)?.let { bmp ->
+            val path = FileManager.saveThumbnail(context, bmp)
+            bmp.recycle()
+            path
+        }
+        val encodedConfig = WallpaperProject.encodeConfig(config)
+        val project = WallpaperProject(
+            id = ACTIVE_EXPLORE_PROJECT_ID,
+            name = name.ifBlank { "Explore Wallpaper" },
+            createdAtMillis = now,
+            modifiedAtMillis = now,
+            thumbnailPath = thumbPath,
+            isActive = setAsActive,
+            originalImagePath = copiedOriginal,
+            foregroundImagePath = copiedForeground,
+            configJson = encodedConfig,
+            originalConfigJson = encodedConfig
+        )
+        var replacedProject: WallpaperProject? = null
+        mutex.withLock {
+            val existing = readProjectsLocked()
+            val prevIdx = existing.indexOfFirst { it.id == ACTIVE_EXPLORE_PROJECT_ID }
+            if (prevIdx >= 0) {
+                replacedProject = existing.removeAt(prevIdx)
+            }
+            val list = if (setAsActive) {
+                existing.map { it.copy(isActive = false) }.toMutableList()
+            } else {
+                existing
+            }
+            list.add(project)
+            writeProjectsLocked(list)
+        }
+        replacedProject?.let { old ->
+            if (old.thumbnailPath != thumbPath) FileManager.deleteImage(old.thumbnailPath)
+            if (old.originalImagePath != copiedOriginal) FileManager.deleteImage(old.originalImagePath)
+            if (old.foregroundImagePath != copiedForeground) FileManager.deleteImage(old.foregroundImagePath)
+        }
+        project
+    }
+
+    suspend fun deleteProject(id: String, deleteFiles: Boolean = true) = withContext(Dispatchers.IO) {
         var toDelete: WallpaperProject? = null
         mutex.withLock {
             val list = readProjectsLocked()
@@ -96,10 +159,12 @@ class ProjectRepository(private val context: Context) {
                 writeProjectsLocked(list)
             }
         }
-        toDelete?.let { project ->
-            FileManager.deleteImage(project.thumbnailPath)
-            FileManager.deleteImage(project.originalImagePath)
-            FileManager.deleteImage(project.foregroundImagePath)
+        if (deleteFiles) {
+            toDelete?.let { project ->
+                FileManager.deleteImage(project.thumbnailPath)
+                FileManager.deleteImage(project.originalImagePath)
+                FileManager.deleteImage(project.foregroundImagePath)
+            }
         }
     }
 

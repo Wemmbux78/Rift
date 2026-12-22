@@ -14,13 +14,23 @@ data class WallpaperProject(
     val isActive: Boolean = false,
     val originalImagePath: String? = null,
     val foregroundImagePath: String? = null,
-    val configJson: String = "{}"
+    val configJson: String = "{}",
+    val originalConfigJson: String? = null
 ) {
     val config: WallpaperConfig
         get() = try {
             projectJson.decodeFromString<WallpaperConfig>(configJson)
         } catch (_: Exception) {
             WallpaperConfig()
+        }
+
+    val originalConfig: WallpaperConfig?
+        get() = originalConfigJson?.let { raw ->
+            try {
+                projectJson.decodeFromString<WallpaperConfig>(raw)
+            } catch (_: Exception) {
+                null
+            }
         }
 
     companion object {
