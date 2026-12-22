@@ -1,6 +1,5 @@
 package com.dipesht16.riftwalls.ui.components
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,7 +89,6 @@ fun AppUpdateDialog(
                     shape = dialogShape
                 )
                 .padding(20.dp)
-                .animateContentSize()
         ) {
             // Header
             Text(

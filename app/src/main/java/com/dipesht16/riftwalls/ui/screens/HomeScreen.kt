@@ -152,6 +152,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.dipesht16.riftwalls.BuildConfig
+import androidx.compose.ui.res.stringResource
 import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.data.model.AppSettings
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
@@ -239,7 +240,11 @@ fun HomeScreen(
     var showSortMenu by remember { mutableStateOf(false) }
     var sortMenuAnchor by remember { mutableStateOf(Offset.Zero) }
     var deleteTarget by remember { mutableStateOf<WallpaperProject?>(null) }
-    var applySheetPayload by remember { mutableStateOf<Pair<WallpaperData, WallpaperConfig>?>(null) }
+    var applySheetPayload by remember { mutableStateOf<Triple<String, WallpaperData, WallpaperConfig>?>(null) }
+
+    BackHandler(enabled = homeTab == 1 && openedCollection != null && previewSheetState == null && applySheetPayload == null) {
+        openedCollection = null
+    }
     var projectMenuTarget by remember { mutableStateOf<Pair<WallpaperProject, Offset>?>(null) }
     var publishTarget by remember { mutableStateOf<WallpaperProject?>(null) }
     var deleteCatalogTarget by remember { mutableStateOf<RemoteWallpaperItem?>(null) }
@@ -324,7 +329,9 @@ fun HomeScreen(
             snackbarHost = {
                 SnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.navigationBarsPadding()
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(bottom = 148.dp)
                 ) { data ->
                     Box(
                         modifier = Modifier
@@ -493,8 +500,8 @@ fun HomeScreen(
                                 }
                                 if (favWallpapers.isEmpty()) {
                                     CenteredEmptyText(
-                                        title = "No Favorites Yet",
-                                        subtitle = "Tap the heart on any wallpaper in Explore or Collection to save it here."
+                                        title = stringResource(R.string.home_empty_favorites),
+                                        subtitle = stringResource(R.string.home_empty_favorites_sub)
                                     )
                                 } else {
                                     RemoteGridContent(
@@ -544,7 +551,7 @@ fun HomeScreen(
                                                     horizontalArrangement = Arrangement.SpaceBetween
                                                 ) {
                                                     Text(
-                                                        text = "My Wallpapers (${projects.size})",
+                                                        text = stringResource(R.string.home_my_wallpapers_count, projects.size),
                                                         color = AppColors.TextSecondary,
                                                         fontSize = 13.sp,
                                                         fontWeight = FontWeight.Medium
@@ -628,7 +635,7 @@ fun HomeScreen(
                         .padding(bottom = 88.dp)
                 ) {
                     FrostedActionButton(
-                        text = "Create Wallpaper",
+                        text = stringResource(R.string.action_create_wallpaper),
                         icon = Icons.Rounded.Add,
                         backdrop = backdrop,
                         useOpticalLens = true,
@@ -638,12 +645,16 @@ fun HomeScreen(
                 }
 
                 // Floating 4-Tab Liquid Glass Bottom Navigation Bar (BitChord SharedTransition morph)
-                val navItems = remember {
+                val navExploreLabel = stringResource(R.string.nav_explore)
+                val navCollectionLabel = stringResource(R.string.nav_collection)
+                val navFavoritesLabel = stringResource(R.string.nav_favorites)
+                val navMyWallpapersLabel = stringResource(R.string.nav_my_wallpapers)
+                val navItems = remember(navExploreLabel, navCollectionLabel, navFavoritesLabel, navMyWallpapersLabel) {
                     listOf(
-                        Triple(0, Icons.Rounded.GridView, "Explore"),
-                        Triple(1, Icons.Rounded.CollectionsBookmark, "Collection"),
-                        Triple(2, Icons.Rounded.Favorite, "Favorites"),
-                        Triple(3, Icons.Rounded.PhotoLibrary, "My Wallpapers")
+                        Triple(0, Icons.Rounded.GridView, navExploreLabel),
+                        Triple(1, Icons.Rounded.CollectionsBookmark, navCollectionLabel),
+                        Triple(2, Icons.Rounded.Favorite, navFavoritesLabel),
+                        Triple(3, Icons.Rounded.PhotoLibrary, navMyWallpapersLabel)
                     )
                 }
 
@@ -1417,7 +1428,7 @@ fun HomeScreen(
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 previewSheetState = null
-                                applySheetPayload = wpData to wpConfig
+                                applySheetPayload = Triple(item.title, wpData, wpConfig)
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -1434,7 +1445,7 @@ fun HomeScreen(
         }
     }
 
-    applySheetPayload?.let { (wpData, wpConfig) ->
+    applySheetPayload?.let { (itemTitle, wpData, wpConfig) ->
         ApplyWallpaperBottomSheet(
             onSelectTarget = { target ->
                 applySheetPayload = null
@@ -1446,6 +1457,14 @@ fun HomeScreen(
                         target = target
                     )
                     result.onSuccess { msg ->
+                        repo.saveImportedProject(
+                            name = itemTitle,
+                            originalPath = wpData.originalImagePath,
+                            foregroundPath = wpData.foregroundImagePath,
+                            config = wpConfig,
+                            setAsActive = true
+                        )
+                        loadProjects()
                         if (msg != null) {
                             snackbarHostState.showSnackbar(msg)
                         }
