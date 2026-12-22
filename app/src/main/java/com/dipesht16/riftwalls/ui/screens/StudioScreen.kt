@@ -104,6 +104,8 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.dipesht16.riftwalls.data.model.AppSettings
+import androidx.compose.ui.res.stringResource
+import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
 import com.dipesht16.riftwalls.data.model.WallpaperData
 import com.dipesht16.riftwalls.data.model.WallpaperProject
@@ -208,8 +210,15 @@ fun StudioScreen(
         }
     }
 
-    val tabs = remember {
-        listOf("Basics", "Typography", "Effects", "Transform", "Date", "Date Style", "Stickers")
+    val tabBasics = stringResource(R.string.tab_basics)
+    val tabTypography = stringResource(R.string.tab_typography)
+    val tabEffects = stringResource(R.string.tab_effects)
+    val tabTransform = stringResource(R.string.tab_transform)
+    val tabDate = stringResource(R.string.tab_date)
+    val tabDateStyle = stringResource(R.string.tab_date_style)
+    val tabStickers = stringResource(R.string.tab_stickers)
+    val tabs = remember(tabBasics, tabTypography, tabEffects, tabTransform, tabDate, tabDateStyle, tabStickers) {
+        listOf(tabBasics, tabTypography, tabEffects, tabTransform, tabDate, tabDateStyle, tabStickers)
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -265,7 +274,7 @@ fun StudioScreen(
         }
     }
 
-    val hasImage = wallpaperData.originalImagePath != null
+    val hasImage = wallpaperData.originalImagePath != null && File(wallpaperData.originalImagePath).exists()
 
     fun handleBack() {
         if (hasUnsavedChanges && !isLoading && !isSaving) {
@@ -303,7 +312,8 @@ fun StudioScreen(
                     isActive = prev?.isActive ?: false,
                     originalImagePath = wallpaperData.originalImagePath,
                     foregroundImagePath = wallpaperData.foregroundImagePath,
-                    configJson = WallpaperProject.encodeConfig(wallpaperConfig)
+                    configJson = WallpaperProject.encodeConfig(wallpaperConfig),
+                    originalConfigJson = prev?.originalConfigJson ?: existingProject?.originalConfigJson
                 )
                 repo.saveProject(project)
                 savedProjectId = project.id
@@ -329,7 +339,7 @@ fun StudioScreen(
         scope.launch {
             isSaving = true
             try {
-                repo.deleteProject(idToDelete)
+                repo.deleteProject(idToDelete, deleteFiles = false)
                 savedProjectId = null
                 savedProjectRecord = null
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -486,7 +496,11 @@ fun StudioScreen(
                     )
 
                     Text(
-                        text = if (existingProject != null) "Edit Project" else "Studio",
+                        text = if (existingProject != null) {
+                            stringResource(R.string.studio_edit_project)
+                        } else {
+                            stringResource(R.string.studio_title)
+                        },
                         color = AppColors.TextPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -946,10 +960,10 @@ fun StudioScreen(
     if (showUpdateSavedDialog) {
         LiquidGlassAlertDialog(
             onDismissRequest = { showUpdateSavedDialog = false },
-            title = { Text("Update Project?", color = AppColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.dialog_update_saved_title), color = AppColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Do you want to apply the changes in project?",
+                    stringResource(R.string.dialog_update_saved_msg),
                     color = AppColors.TextSecondary
                 )
             },
@@ -960,12 +974,12 @@ fun StudioScreen(
                         persistProject(isUpdate = true)
                     }
                 ) {
-                    Text("Update", color = AppColors.AccentGold, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.action_update), color = AppColors.AccentGold, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showUpdateSavedDialog = false }) {
-                    Text("Cancel", color = AppColors.TextSecondary)
+                    Text(stringResource(R.string.action_cancel), color = AppColors.TextSecondary)
                 }
             }
         )
@@ -974,10 +988,10 @@ fun StudioScreen(
     if (showDiscardDialog) {
         LiquidGlassAlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text("Discard Changes?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.dialog_discard_title), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "You have unsaved edits. Leave Studio and discard them?",
+                    stringResource(R.string.dialog_discard_msg),
                     color = AppColors.TextSecondary
                 )
             },
@@ -988,12 +1002,12 @@ fun StudioScreen(
                         onBack()
                     }
                 ) {
-                    Text("Discard", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.action_discard), color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDiscardDialog = false }) {
-                    Text("Keep Editing", color = AppColors.TextSecondary)
+                    Text(stringResource(R.string.action_keep_editing), color = AppColors.TextSecondary)
                 }
             }
         )
@@ -1002,12 +1016,10 @@ fun StudioScreen(
     if (showNoSubjectDialog) {
         LiquidGlassAlertDialog(
             onDismissRequest = { showNoSubjectDialog = false },
-            title = { Text("No Subject Detected", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.dialog_no_subject_title), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Auto-detection didn't find a clear foreground subject in this photo. You can still create a custom depth cutout manually:\n\n" +
-                        "\u2022 Tap Refine Mask (brush icon below the preview)\n" +
-                        "\u2022 Use Circle to loop around any object, or Brush with the magnifier to paint your cutout",
+                    stringResource(R.string.dialog_no_subject_msg),
                     color = AppColors.TextSecondary
                 )
             },
@@ -1030,12 +1042,19 @@ fun StudioScreen(
     }
 
     if (showResetDialog) {
+        val catalogOriginal = savedProjectRecord?.originalConfig ?: existingProject?.originalConfig
+        val resetDoneMsg = stringResource(R.string.msg_reset_done)
+        val resetCatalogDoneMsg = stringResource(R.string.msg_reset_catalog_done)
         LiquidGlassAlertDialog(
             onDismissRequest = { showResetDialog = false },
-            title = { Text("Reset Studio", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.dialog_reset_title), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Are you sure you want to reset and clear the selected image?",
+                    if (existingProject != null && catalogOriginal != null) {
+                        stringResource(R.string.dialog_reset_catalog_msg)
+                    } else {
+                        stringResource(R.string.dialog_reset_msg)
+                    },
                     color = AppColors.TextSecondary
                 )
             },
@@ -1046,18 +1065,28 @@ fun StudioScreen(
                         scope.launch {
                             isLoading = true
                             loadingText = "Resetting..."
-                            if (existingProject == null) {
+                            if (existingProject != null) {
+                                if (catalogOriginal != null) {
+                                    onConfigChanged(catalogOriginal)
+                                    isLoading = false
+                                    snackbarHostState.showSnackbar(resetCatalogDoneMsg)
+                                } else {
+                                    onConfigChanged(WallpaperConfig())
+                                    isLoading = false
+                                    snackbarHostState.showSnackbar(resetDoneMsg)
+                                }
+                            } else {
                                 FileManager.deleteImage(wallpaperData.originalImagePath)
                                 FileManager.deleteImage(wallpaperData.foregroundImagePath)
+                                onDataChanged(wallpaperData.clear())
+                                onConfigChanged(WallpaperConfig())
+                                isLoading = false
+                                snackbarHostState.showSnackbar(resetDoneMsg)
                             }
-                            onDataChanged(wallpaperData.clear())
-                            onConfigChanged(WallpaperConfig())
-                            isLoading = false
-                            snackbarHostState.showSnackbar("Workspace reset completed.")
                         }
                     }
                 ) {
-                    Text("Reset", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.action_reset), color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -1150,7 +1179,7 @@ private fun BasicsTabContent(
             .padding(16.dp)
     ) {
         DepthSliderRow(
-            label = "Font Size",
+            label = stringResource(R.string.studio_font_size),
             valueText = "${(config.fontSize * 100f).roundToInt()}%",
             value = config.fontSize,
             min = 0.1f,
@@ -1161,7 +1190,7 @@ private fun BasicsTabContent(
         )
         Spacer(modifier = Modifier.height(20.dp))
         DepthSliderRow(
-            label = "Horizontal Position",
+            label = stringResource(R.string.studio_horiz_pos),
             valueText = "${(config.horizontalPos * 100f).roundToInt()}%",
             value = config.horizontalPos,
             min = 0f,
@@ -1172,7 +1201,7 @@ private fun BasicsTabContent(
         )
         Spacer(modifier = Modifier.height(20.dp))
         DepthSliderRow(
-            label = "Vertical Position",
+            label = stringResource(R.string.studio_vert_pos),
             valueText = "${(config.verticalPos * 100f).roundToInt()}%",
             value = config.verticalPos,
             min = 0f,
@@ -1183,8 +1212,8 @@ private fun BasicsTabContent(
         )
         Spacer(modifier = Modifier.height(20.dp))
         StudioToggleRow(
-            label = "24-Hour Format",
-            subtitle = if (config.is24HourFormat) "Showing 24-hour" else "Showing 12-hour",
+            label = stringResource(R.string.studio_24h_format),
+            subtitle = if (config.is24HourFormat) stringResource(R.string.studio_showing_24h) else stringResource(R.string.studio_showing_12h),
             checked = config.is24HourFormat,
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(is24HourFormat = it)) }
@@ -1192,19 +1221,19 @@ private fun BasicsTabContent(
 
         Spacer(modifier = Modifier.height(22.dp))
         Text(
-            text = "Photo Framing",
+            text = stringResource(R.string.studio_photo_framing),
             color = if (isEnabled) Color.White else Color.Gray,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Pinch with two fingers on the preview or adjust below",
+            text = stringResource(R.string.studio_photo_framing_hint),
             color = AppColors.TextSecondary,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
         )
         DepthSliderRow(
-            label = "Photo Zoom",
+            label = stringResource(R.string.studio_photo_zoom),
             valueText = String.format("%.2fx", config.photoScale),
             value = config.photoScale,
             min = 1.0f,
@@ -1226,7 +1255,7 @@ private fun BasicsTabContent(
         )
         Spacer(modifier = Modifier.height(14.dp))
         DepthSliderRow(
-            label = "Photo Pan X",
+            label = stringResource(R.string.studio_photo_pan_x),
             valueText = "${(config.photoOffsetX * 100f).roundToInt()}%",
             value = config.photoOffsetX,
             min = -1f,
@@ -1237,7 +1266,7 @@ private fun BasicsTabContent(
         )
         Spacer(modifier = Modifier.height(14.dp))
         DepthSliderRow(
-            label = "Photo Pan Y",
+            label = stringResource(R.string.studio_photo_pan_y),
             valueText = "${(config.photoOffsetY * 100f).roundToInt()}%",
             value = config.photoOffsetY,
             min = -1f,
@@ -1266,7 +1295,7 @@ private fun TypographyTabContent(
             .padding(16.dp)
     ) {
         FontFamilyPickerSection(
-            title = "Font Family",
+            title = stringResource(R.string.studio_font_family),
             selectedFontId = config.fontFamily,
             previewText = "12 : 30",
             previewFontSizeSp = 22f,
@@ -1277,7 +1306,7 @@ private fun TypographyTabContent(
 
         Spacer(modifier = Modifier.height(28.dp))
         StudioColorPickerRow(
-            title = "Font Color",
+            title = stringResource(R.string.studio_font_color),
             selectedColor = config.fontColor,
             defaultColor = -1,
             isEnabled = isEnabled && !config.clockGradientEnabled,
@@ -1288,8 +1317,8 @@ private fun TypographyTabContent(
 
         Spacer(modifier = Modifier.height(14.dp))
         StudioGradientControls(
-            label = "Clock Gradient",
-            subtitle = "Blend two colors across the clock",
+            label = stringResource(R.string.gradient_clock_title),
+            subtitle = stringResource(R.string.gradient_clock_sub),
             enabled = config.clockGradientEnabled,
             isSectionEnabled = isEnabled,
             startColor = config.fontColor,
@@ -1330,7 +1359,7 @@ private fun TypographyTabContent(
 
         Spacer(modifier = Modifier.height(24.dp))
         StudioSectionHeader(
-            title = "Clock Style",
+            title = stringResource(R.string.studio_clock_style),
             isEnabled = isEnabled,
             onReset = { onConfigChanged(config.copy(clockFormat = "HH:MM")) }
         )
@@ -1374,16 +1403,19 @@ private fun TypographyTabContent(
 
         Spacer(modifier = Modifier.height(24.dp))
         StudioSectionHeader(
-            title = "Depth Style",
+            title = stringResource(R.string.studio_depth_style),
             isEnabled = isEnabled,
             onReset = { onConfigChanged(config.copy(depthMode = "Standard")) }
         )
         Spacer(modifier = Modifier.height(10.dp))
-        val depthStyles = remember {
+        val defaultLbl = stringResource(R.string.studio_depth_default)
+        val hrsFwdLbl = stringResource(R.string.studio_depth_hours_fwd)
+        val minFwdLbl = stringResource(R.string.studio_depth_minutes_fwd)
+        val depthStyles = remember(defaultLbl, hrsFwdLbl, minFwdLbl) {
             listOf(
-                "Standard" to "Default",
-                "Hours Forward" to "Hours Forward",
-                "Minutes Forward" to "Minutes Forward"
+                "Standard" to defaultLbl,
+                "Hours Forward" to hrsFwdLbl,
+                "Minutes Forward" to minFwdLbl
             )
         }
         LazyRow(
@@ -1416,7 +1448,7 @@ private fun TypographyTabContent(
 
         Spacer(modifier = Modifier.height(24.dp))
         DepthSliderRow(
-            label = "Letter Spacing",
+            label = stringResource(R.string.studio_letter_spacing),
             valueText = String.format("%.0f", config.letterSpacing),
             value = config.letterSpacing,
             min = -10f,
@@ -1460,8 +1492,8 @@ private fun EffectsTabContent(
             .padding(16.dp)
     ) {
         StudioToggleRow(
-            label = "Depth Effect",
-            subtitle = "Place clock behind the foreground subject",
+            label = stringResource(R.string.studio_depth_effect),
+            subtitle = stringResource(R.string.studio_depth_effect_sub),
             checked = config.depthEnabled,
             isEnabled = isEnabled,
             onCheckedChange = { enabled ->
@@ -1470,8 +1502,8 @@ private fun EffectsTabContent(
         )
         Spacer(modifier = Modifier.height(14.dp))
         StudioToggleRow(
-            label = "Liquid Glass Clock",
-            subtitle = "Translucent glass clock with adaptive edge & depth",
+            label = stringResource(R.string.studio_liquid_glass),
+            subtitle = stringResource(R.string.studio_liquid_glass_sub),
             checked = config.liquidGlassClockEnabled,
             isEnabled = isEnabled,
             onCheckedChange = { enabled ->
@@ -1506,7 +1538,7 @@ private fun EffectsTabContent(
         )
         Spacer(modifier = Modifier.height(14.dp))
         DepthSliderRow(
-            label = "Text Opacity",
+            label = stringResource(R.string.studio_text_opacity),
             valueText = "${(config.textOpacity * 100f).roundToInt()}%",
             value = config.textOpacity,
             min = 0f,
@@ -1517,32 +1549,53 @@ private fun EffectsTabContent(
         )
         Spacer(modifier = Modifier.height(14.dp))
         StudioToggleRow(
-            label = "Enable Shadow",
-            subtitle = "Applies drop shadow behind clock",
+            label = stringResource(R.string.studio_shadow),
+            subtitle = stringResource(R.string.studio_shadow_sub),
             checked = config.shadowEnabled,
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(shadowEnabled = it)) }
         )
         Spacer(modifier = Modifier.height(8.dp))
         StudioToggleRow(
-            label = "Enable Stroke",
-            subtitle = "Outer dark outline effect",
+            label = stringResource(R.string.studio_stroke),
+            subtitle = stringResource(R.string.studio_stroke_sub),
             checked = config.strokeEnabled,
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(strokeEnabled = it)) }
         )
+        if (config.strokeEnabled) {
+            Spacer(modifier = Modifier.height(10.dp))
+            StudioColorPickerRow(
+                title = stringResource(R.string.studio_stroke_color),
+                selectedColor = config.strokeColor,
+                defaultColor = -16777216,
+                isEnabled = isEnabled,
+                onColorSelected = { onConfigChanged(config.copy(strokeColor = it)) }
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            DepthSliderRow(
+                label = stringResource(R.string.studio_stroke_thickness),
+                valueText = "${config.strokeWidth.roundToInt()} dp",
+                value = config.strokeWidth,
+                min = 1f,
+                max = 20f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(strokeWidth = it)) },
+                onReset = { onConfigChanged(config.copy(strokeWidth = 6.0f)) }
+            )
+        }
 
         Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = "Adaptive Edge Stroke",
+            text = stringResource(R.string.studio_edge_stroke),
             color = if (isEnabled) Color.White else Color.Gray,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(6.dp))
         StudioToggleRow(
-            label = "Enable Edge Stroke",
-            subtitle = "Adaptive bright rim around glass digits",
+            label = stringResource(R.string.studio_enable_edge),
+            subtitle = stringResource(R.string.studio_enable_edge_sub),
             checked = config.edgeStrokeEnabled,
             isEnabled = isEnabled,
             onCheckedChange = {
@@ -1588,15 +1641,15 @@ private fun EffectsTabContent(
 
         Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = "Atmospheric Depth",
+            text = stringResource(R.string.studio_atmos_depth),
             color = if (isEnabled) Color.White else Color.Gray,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(6.dp))
         StudioToggleRow(
-            label = "Enable Atmospheric Depth",
-            subtitle = "Refracts blurred background through clock face",
+            label = stringResource(R.string.studio_enable_atmos),
+            subtitle = stringResource(R.string.studio_enable_atmos_sub),
             checked = config.atmosphericDepthEnabled,
             isEnabled = isEnabled,
             onCheckedChange = {
@@ -1642,7 +1695,7 @@ private fun EffectsTabContent(
 
         Spacer(modifier = Modifier.height(22.dp))
         Text(
-            text = "Live Motion",
+            text = stringResource(R.string.studio_live_motion),
             color = if (isEnabled) Color.White else Color.Gray,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold
@@ -1651,9 +1704,9 @@ private fun EffectsTabContent(
         val isAnimated = config.animatedGradientEnabled || config.glassShimmerEnabled
         val isSeconds = config.clockFormat.contains("SS")
         val (badgeLabel, badgeColor) = when {
-            isAnimated -> "Battery: Low–Moderate · Pauses on screen off & Battery Saver" to AppColors.AccentGold
-            isSeconds -> "Battery: Low · Updates every second" to AppColors.AccentGold
-            else -> "Battery: Ultra-Low · 1 redraw/min" to Color(0xFF4ADE80)
+            isAnimated -> stringResource(R.string.battery_badge_low_mod) to AppColors.AccentGold
+            isSeconds -> stringResource(R.string.battery_badge_low_sec) to AppColors.AccentGold
+            else -> stringResource(R.string.battery_badge_ultra_low) to Color(0xFF4ADE80)
         }
         Box(
             modifier = Modifier
@@ -1672,16 +1725,16 @@ private fun EffectsTabContent(
         }
         Spacer(modifier = Modifier.height(8.dp))
         StudioToggleRow(
-            label = "Animated Gradient",
-            subtitle = "Gentle breathing angle shift when screen is awake",
+            label = stringResource(R.string.studio_anim_gradient),
+            subtitle = stringResource(R.string.studio_anim_gradient_sub),
             checked = config.animatedGradientEnabled,
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(animatedGradientEnabled = it)) }
         )
         Spacer(modifier = Modifier.height(8.dp))
         StudioToggleRow(
-            label = "Glass Shimmer",
-            subtitle = "Subtle catchlight sweep across Liquid Glass digits",
+            label = stringResource(R.string.studio_glass_shimmer),
+            subtitle = stringResource(R.string.studio_glass_shimmer_sub),
             checked = config.glassShimmerEnabled,
             isEnabled = isEnabled && config.liquidGlassClockEnabled,
             onCheckedChange = { onConfigChanged(config.copy(glassShimmerEnabled = it)) }
@@ -1689,7 +1742,7 @@ private fun EffectsTabContent(
         if (config.animatedGradientEnabled || config.glassShimmerEnabled) {
             Spacer(modifier = Modifier.height(12.dp))
             DepthSliderRow(
-                label = "Animation Speed",
+                label = stringResource(R.string.studio_anim_speed),
                 valueText = String.format("%.1fx", config.animationSpeed),
                 value = config.animationSpeed,
                 min = 0.3f,
@@ -1717,8 +1770,8 @@ private fun TransformTabContent(
             .padding(16.dp)
     ) {
         DepthSliderRow(
-            label = "Rotation",
-            valueText = "${config.rotation.roundToInt()}Â°",
+            label = stringResource(R.string.label_rotation),
+            valueText = "${config.rotation.roundToInt()}\u00B0",
             value = config.rotation,
             min = -180f,
             max = 180f,
@@ -1728,7 +1781,7 @@ private fun TransformTabContent(
         )
         Spacer(modifier = Modifier.height(20.dp))
         DepthSliderRow(
-            label = "Stretch",
+            label = stringResource(R.string.studio_transform_stretch),
             valueText = String.format("%.2f", config.stretch),
             value = config.stretch,
             min = 0.5f,
@@ -1739,7 +1792,7 @@ private fun TransformTabContent(
         )
         Spacer(modifier = Modifier.height(20.dp))
         DepthSliderRow(
-            label = "Horizontal Skew",
+            label = stringResource(R.string.studio_transform_h_skew),
             valueText = String.format("%.2f", config.horizontalSkew),
             value = config.horizontalSkew,
             min = -1.0f,
@@ -1750,7 +1803,7 @@ private fun TransformTabContent(
         )
         Spacer(modifier = Modifier.height(20.dp))
         DepthSliderRow(
-            label = "Vertical Skew",
+            label = stringResource(R.string.studio_transform_v_skew),
             valueText = String.format("%.2f", config.verticalSkew),
             value = config.verticalSkew,
             min = -1.0f,
@@ -1761,7 +1814,7 @@ private fun TransformTabContent(
         )
         Spacer(modifier = Modifier.height(20.dp))
         DepthSliderRow(
-            label = "Bottom Skew H",
+            label = stringResource(R.string.studio_transform_bottom_skew),
             valueText = String.format("%.2f", config.bottomSkewH),
             value = config.bottomSkewH,
             min = -1.0f,
@@ -1772,7 +1825,7 @@ private fun TransformTabContent(
         )
         Spacer(modifier = Modifier.height(20.dp))
         DepthSliderRow(
-            label = "Left Skew",
+            label = stringResource(R.string.studio_transform_left_skew),
             valueText = String.format("%.2f", config.leftSkew),
             value = config.leftSkew,
             min = -1.0f,

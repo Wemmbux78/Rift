@@ -1,12 +1,14 @@
 
 package com.dipesht16.riftwalls
 
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.dipesht16.riftwalls.data.service.AppLanguageManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -44,6 +46,7 @@ import com.dipesht16.riftwalls.data.service.SegmentationService
 import com.dipesht16.riftwalls.ui.components.AppUpdateDialog
 import com.dipesht16.riftwalls.ui.screens.CropScreen
 import com.dipesht16.riftwalls.ui.screens.DepthSplashOverlay
+import com.dipesht16.riftwalls.ui.screens.HideStockClockGuideScreen
 import com.dipesht16.riftwalls.ui.screens.HomeScreen
 import com.dipesht16.riftwalls.ui.screens.MaskEditorScreen
 import com.dipesht16.riftwalls.ui.screens.PreviewScreen
@@ -53,6 +56,10 @@ import com.dipesht16.riftwalls.ui.theme.DepthXTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageManager.wrapContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -87,6 +94,7 @@ private object Routes {
     const val CROP = "crop"
     const val MASK_EDITOR = "mask_editor"
     const val SETTINGS = "settings"
+    const val CLOCK_HIDE_GUIDE = "clock_hide_guide"
 }
 
 @Composable
@@ -240,7 +248,14 @@ private fun DepthXApp(onThemeChanged: (String) -> Unit) {
         composable(Routes.SETTINGS) {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
-                onThemeChanged = onThemeChanged
+                onThemeChanged = onThemeChanged,
+                onOpenClockHideGuide = { navController.navigate(Routes.CLOCK_HIDE_GUIDE) }
+            )
+        }
+
+        composable(Routes.CLOCK_HIDE_GUIDE) {
+            HideStockClockGuideScreen(
+                onBack = { navController.popBackStack() }
             )
         }
     }
