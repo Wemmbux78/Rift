@@ -4,10 +4,15 @@ import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,21 +28,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
 import com.dipesht16.riftwalls.data.model.WallpaperData
 import com.dipesht16.riftwalls.service.DepthWallpaperService
@@ -49,13 +61,34 @@ enum class WallpaperApplyTarget(val configKey: String) {
     LIVE_BOTH("both")
 }
 
+private enum class OemTipType {
+    XIAOMI,
+    SAMSUNG
+}
+
+private fun detectOemTipType(): OemTipType? {
+    val maker = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase()
+    return when {
+        maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco") -> OemTipType.XIAOMI
+        maker.contains("samsung") -> OemTipType.SAMSUNG
+        else -> null
+    }
+}
+
+private const val OEM_TIP_PREFS = "rift_ui_prefs"
+private const val KEY_OEM_TIP_DISMISSED = "oem_lock_tip_dismissed"
+
 @Composable
 fun ApplyWallpaperBottomSheet(
     onSelectTarget: (WallpaperApplyTarget) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val backdrop = LocalAppBackdrop.current
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val oemType = remember { detectOemTipType() }
+    val prefs = remember(context) { context.getSharedPreferences(OEM_TIP_PREFS, Context.MODE_PRIVATE) }
+    var tipDismissed by remember { mutableStateOf(prefs.getBoolean(KEY_OEM_TIP_DISMISSED, false)) }
 
     BackHandler(onBack = onDismiss)
 
@@ -110,24 +143,60 @@ fun ApplyWallpaperBottomSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "Apply Wallpaper",
+                text = stringResource(R.string.apply_title),
                 color = AppColors.TextPrimary,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Choose where to display the live depth clock",
+                text = stringResource(R.string.apply_subtitle),
                 color = AppColors.TextSecondary,
                 fontSize = 13.sp
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            if (oemType != null && !tipDismissed) {
+                OemLockScreenTipCard(
+                    oemType = oemType,
+                    onOpenBattery = {
+                        openSafeSettings(
+                            context,
+                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                        )
+                    },
+                    onOpenSecond = {
+                        val primary = if (oemType == OemTipType.SAMSUNG) {
+                            Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)
+                        } else {
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                        }
+                        openSafeSettings(
+                            context,
+                            primary,
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                        )
+                    },
+                    onDismissTip = {
+                        tipDismissed = true
+                        prefs.edit().putBoolean(KEY_OEM_TIP_DISMISSED, true).apply()
+                    }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
             ApplyTargetRow(
                 icon = Icons.Rounded.Home,
-                title = "Home Screen",
-                subtitle = "Live depth clock on Home Screen only",
+                title = stringResource(R.string.apply_home_title),
+                subtitle = stringResource(R.string.apply_home_sub),
                 onClick = { onSelectTarget(WallpaperApplyTarget.LIVE_HOME_ONLY) }
             )
             HorizontalDivider(
@@ -136,8 +205,12 @@ fun ApplyWallpaperBottomSheet(
             )
             ApplyTargetRow(
                 icon = Icons.Rounded.Lock,
-                title = "Lock Screen",
-                subtitle = "Live depth clock on Lock Screen only",
+                title = stringResource(R.string.apply_lock_title),
+                subtitle = when (oemType) {
+                    OemTipType.XIAOMI -> "If MIUI ignores Lock Screen, pick “Set both” in system picker"
+                    OemTipType.SAMSUNG -> "One UI may require “Home and lock screen” in system picker"
+                    null -> stringResource(R.string.apply_lock_sub)
+                },
                 onClick = { onSelectTarget(WallpaperApplyTarget.LIVE_LOCK_ONLY) }
             )
             HorizontalDivider(
@@ -146,11 +219,133 @@ fun ApplyWallpaperBottomSheet(
             )
             ApplyTargetRow(
                 icon = Icons.Rounded.Smartphone,
-                title = "Home & Lock Screen",
-                subtitle = "Live depth clock on both screens",
+                title = stringResource(R.string.apply_both_title),
+                subtitle = stringResource(R.string.apply_both_sub),
                 accent = true,
+                recommended = oemType != null,
                 onClick = { onSelectTarget(WallpaperApplyTarget.LIVE_BOTH) }
             )
+        }
+    }
+}
+
+@Composable
+private fun OemLockScreenTipCard(
+    oemType: OemTipType,
+    onOpenBattery: () -> Unit,
+    onOpenSecond: () -> Unit,
+    onDismissTip: () -> Unit
+) {
+    val isXiaomi = oemType == OemTipType.XIAOMI
+    val title = if (isXiaomi) "Xiaomi / MIUI / HyperOS Tip" else "Samsung One UI Lock Screen Tip"
+    val tips = if (isXiaomi) {
+        listOf(
+            "In the next system popup, tap “Set both” so the Lock Screen updates too.",
+            "Turn off Wallpaper Carousel / Glance if the lock screen keeps reverting.",
+            "Enable Autostart and set Battery Saver to No restrictions for Rift Walls."
+        )
+    } else {
+        listOf(
+            "In Samsung's picker, choose “Home and lock screen” to apply cleanly.",
+            "Turn off Dynamic Lock Screen / Multi-pack if it overrides Rift Walls.",
+            "Set Battery usage to Unrestricted so the clock updates smoothly."
+        )
+    }
+    val secondLabel = if (isXiaomi) "App Settings" else "Wallpaper Settings"
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(AppColors.AccentGold.copy(alpha = 0.10f))
+            .border(1.dp, AppColors.AccentGold.copy(alpha = 0.36f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 13.dp, vertical = 11.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = AppColors.AccentGold,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = title,
+                    color = AppColors.AccentGold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = stringResource(R.string.action_dismiss),
+                color = AppColors.TextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onDismissTip)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        tips.forEach { line ->
+            Row(modifier = Modifier.padding(vertical = 2.dp)) {
+                Text(
+                    text = "•",
+                    color = AppColors.AccentGold,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(end = 6.dp)
+                )
+                Text(
+                    text = line,
+                    color = AppColors.TextPrimary.copy(alpha = 0.88f),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TipActionChip(label = "Battery Settings", onClick = onOpenBattery)
+            TipActionChip(label = secondLabel, onClick = onOpenSecond)
+        }
+    }
+}
+
+@Composable
+private fun TipActionChip(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(AppColors.AccentGold.copy(alpha = 0.16f))
+            .border(1.dp, AppColors.AccentGold.copy(alpha = 0.35f), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = label,
+            color = AppColors.AccentGold,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+private fun openSafeSettings(context: Context, primary: Intent, fallback: Intent) {
+    try {
+        primary.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(primary)
+    } catch (_: Exception) {
+        try {
+            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(fallback)
+        } catch (_: Exception) {
         }
     }
 }
@@ -161,6 +356,7 @@ private fun ApplyTargetRow(
     title: String,
     subtitle: String,
     accent: Boolean = false,
+    recommended: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
@@ -179,12 +375,27 @@ private fun ApplyTargetRow(
         )
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = AppColors.TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    color = AppColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (recommended) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.badge_recommended),
+                        color = Color(0xFF4ADE80),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFF4ADE80).copy(alpha = 0.16f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
             Text(
                 text = subtitle,
                 color = AppColors.TextSecondary,
@@ -208,7 +419,11 @@ object WallpaperApplier {
         config: WallpaperConfig,
         target: WallpaperApplyTarget
     ): Result<String?> = runCatching {
-        val updatedConfig = config.copy(liveDisplayTarget = target.configKey)
+        val existingHomeBg = WallpaperConfig.getHomeBackgroundPath(context)
+        val updatedConfig = config.copy(
+            liveDisplayTarget = target.configKey,
+            homeBackgroundPath = existingHomeBg
+        )
         updatedConfig.saveToSharedPreferences(
             context = context,
             backgroundImagePath = data.originalImagePath,

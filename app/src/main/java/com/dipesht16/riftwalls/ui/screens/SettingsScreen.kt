@@ -1,5 +1,6 @@
 package com.dipesht16.riftwalls.ui.screens
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -97,8 +99,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import com.dipesht16.riftwalls.BuildConfig
+import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.data.model.AppSettings
+import com.dipesht16.riftwalls.data.service.AppLanguageManager
 import com.dipesht16.riftwalls.data.service.BatteryOptimizationHelper
 import com.dipesht16.riftwalls.data.service.FileManager
 import com.dipesht16.riftwalls.ui.components.AuroraMeshBackground
@@ -120,7 +125,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    onThemeChanged: (String) -> Unit = {}
+    onThemeChanged: (String) -> Unit = {},
+    onOpenClockHideGuide: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -154,6 +160,8 @@ fun SettingsScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showLicensesDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    val currentLanguageTag = remember(showLanguageDialog) { AppLanguageManager.getSavedLanguageTag(context) }
 
     fun updateSettings(updated: AppSettings) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -223,7 +231,7 @@ fun SettingsScreen(
                             )
                         }
 
-                        SectionTitle("Appearance")
+                        SectionTitle(stringResource(R.string.settings_section_appearance))
                         SettingsGroupCard {
                             ThemeSegmentedRow(
                                 selectedThemeId = settings.appTheme,
@@ -232,9 +240,34 @@ fun SettingsScreen(
                                     onThemeChanged(newThemeId)
                                 }
                             )
+                            SettingsDivider()
+                            val systemLangLabel = stringResource(R.string.lang_system)
+                            SettingsActionRow(
+                                icon = Icons.Rounded.Language,
+                                title = stringResource(R.string.settings_app_language),
+                                subtitle = AppLanguageManager.getDisplayName(currentLanguageTag, systemLangLabel),
+                                onClick = { showLanguageDialog = true }
+                            )
                         }
 
-                        SectionTitle("Performance")
+                        SectionTitle(stringResource(R.string.settings_section_home_lock))
+                        SettingsGroupCard {
+                            SeparateHomeWallpaperRow(
+                                onMessage = { msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                }
+                            )
+                            SettingsDivider()
+                            SettingsActionRow(
+                                icon = Icons.Rounded.Schedule,
+                                title = stringResource(R.string.settings_hide_clock_title),
+                                subtitle = stringResource(R.string.settings_hide_clock_sub),
+                                showChevron = true,
+                                onClick = onOpenClockHideGuide
+                            )
+                        }
+
+                        SectionTitle(stringResource(R.string.settings_section_performance))
                         val isBatterySaver = settings.qualityPreset == "battery_saver"
                         SettingsGroupCard {
                             QualityPresetOptions(
@@ -244,11 +277,11 @@ fun SettingsScreen(
                             SettingsDivider()
                             SettingsSwitchRow(
                                 icon = Icons.Rounded.Schedule,
-                                title = "Update Every Minute",
+                                title = stringResource(R.string.settings_update_minute),
                                 subtitle = if (isBatterySaver) {
-                                    "Controlled by Battery Saver"
+                                    stringResource(R.string.settings_controlled_saver)
                                 } else {
-                                    "Clock redraws every 60 seconds"
+                                    stringResource(R.string.settings_update_minute_sub)
                                 },
                                 checked = settings.updateEveryMinute && !isBatterySaver,
                                 enabled = !isBatterySaver,
@@ -259,11 +292,11 @@ fun SettingsScreen(
                             SettingsDivider()
                             SettingsSwitchRow(
                                 icon = Icons.Rounded.BlurOn,
-                                title = "Dynamic Blur",
+                                title = stringResource(R.string.settings_dynamic_blur),
                                 subtitle = if (!settings.reduceDynamicBlur) {
-                                    "Frosted glass panels enabled"
+                                    stringResource(R.string.settings_dynamic_blur_on)
                                 } else {
-                                    "Lightweight panels for smoother performance"
+                                    stringResource(R.string.settings_dynamic_blur_off)
                                 },
                                 checked = !settings.reduceDynamicBlur,
                                 onCheckedChange = { enabled ->
@@ -272,24 +305,24 @@ fun SettingsScreen(
                             )
                         }
 
-                        SectionTitle("Display")
+                        SectionTitle(stringResource(R.string.settings_section_display))
                         val supportsLens = remember { AppSettings.supportsOpticalLens() }
                         SettingsGroupCard {
                             SettingsSwitchRow(
                                 icon = Icons.Rounded.GridOn,
-                                title = "Show Grid in Preview",
-                                subtitle = "Overlay 3\u00D73 grid for positioning",
+                                title = stringResource(R.string.settings_show_grid),
+                                subtitle = stringResource(R.string.settings_show_grid_sub),
                                 checked = settings.showGrid,
                                 onCheckedChange = { updateSettings(settings.copy(showGrid = it)) }
                             )
                             SettingsDivider()
                             SettingsSwitchRow(
                                 icon = Icons.Rounded.AutoAwesome,
-                                title = "Liquid Glass Lens Effect",
+                                title = stringResource(R.string.settings_lens_effect),
                                 subtitle = if (supportsLens) {
-                                    "Optical refraction & chromatic aberration"
+                                    stringResource(R.string.settings_lens_on)
                                 } else {
-                                    "Requires Android 13 or higher"
+                                    stringResource(R.string.settings_lens_off)
                                 },
                                 checked = settings.liquidGlassLens && supportsLens,
                                 enabled = supportsLens,
@@ -297,38 +330,38 @@ fun SettingsScreen(
                             )
                         }
 
-                        SectionTitle("Data & Storage")
+                        SectionTitle(stringResource(R.string.settings_section_storage))
                         SettingsGroupCard {
                             SettingsActionRow(
                                 icon = Icons.Rounded.DeleteSweep,
-                                title = "Clear Cache",
-                                subtitle = "Remove temporary files \u00B7 ${formatBytes(cacheSizeBytes)}",
+                                title = stringResource(R.string.settings_clear_cache),
+                                subtitle = stringResource(R.string.settings_clear_cache_sub, formatBytes(cacheSizeBytes)),
                                 onClick = { showClearCacheDialog = true }
                             )
                         }
 
-                        SectionTitle("About")
+                        SectionTitle(stringResource(R.string.settings_section_about))
                         SettingsGroupCard {
                             SettingsActionRow(
                                 icon = Icons.Rounded.StarOutline,
-                                title = "Star on GitHub",
-                                subtitle = "Support Rift with a star",
+                                title = stringResource(R.string.settings_star_github),
+                                subtitle = stringResource(R.string.settings_star_github_sub),
                                 showChevron = true,
                                 onClick = { openUrl("https://github.com/dipesht16/Rift") }
                             )
                             SettingsDivider()
                             SettingsActionRow(
                                 icon = Icons.Rounded.Forum,
-                                title = "Community & Setups",
-                                subtitle = "Share lockscreens & request wallpapers",
+                                title = stringResource(R.string.settings_community),
+                                subtitle = stringResource(R.string.settings_community_sub),
                                 showChevron = true,
                                 onClick = { openUrl("https://github.com/dipesht16/Rift/discussions") }
                             )
                             SettingsDivider()
                             SettingsActionRow(
                                 icon = Icons.Rounded.Feedback,
-                                title = "Report a Bug",
-                                subtitle = "Pre-fills device, OS & app version",
+                                title = stringResource(R.string.settings_report_bug),
+                                subtitle = stringResource(R.string.settings_report_bug_sub),
                                 showChevron = true,
                                 onClick = {
                                     val device = Uri.encode("${Build.MANUFACTURER} ${Build.MODEL}")
@@ -341,23 +374,23 @@ fun SettingsScreen(
                             SettingsDivider()
                             SettingsActionRow(
                                 icon = Icons.Rounded.PrivacyTip,
-                                title = "Privacy Policy",
-                                subtitle = "On-device processing, zero tracking",
+                                title = stringResource(R.string.settings_privacy),
+                                subtitle = stringResource(R.string.settings_privacy_sub),
                                 showChevron = true,
                                 onClick = { showPrivacyDialog = true }
                             )
                             SettingsDivider()
                             SettingsActionRow(
                                 icon = Icons.Rounded.Description,
-                                title = "Open-source Licenses",
-                                subtitle = "Third-party libraries used in Rift",
+                                title = stringResource(R.string.settings_licenses),
+                                subtitle = stringResource(R.string.settings_licenses_sub),
                                 showChevron = true,
                                 onClick = { showLicensesDialog = true }
                             )
                             SettingsDivider()
                             SettingsInfoRow(
                                 icon = Icons.Rounded.Info,
-                                label = "Version",
+                                label = stringResource(R.string.settings_version),
                                 value = BuildConfig.VERSION_NAME
                             )
                         }
@@ -367,8 +400,8 @@ fun SettingsScreen(
                         SettingsGroupCard {
                             SettingsActionRow(
                                 icon = Icons.Rounded.RestartAlt,
-                                title = "Reset All Settings",
-                                subtitle = "Restore default preferences",
+                                title = stringResource(R.string.settings_reset_all),
+                                subtitle = stringResource(R.string.settings_reset_all_sub),
                                 isDestructive = true,
                                 onClick = { showResetDialog = true }
                             )
@@ -391,27 +424,88 @@ fun SettingsScreen(
                 ) {
                     LiquidGlassIconButton(
                         icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.action_back),
                         backdrop = backdrop,
                         useOpticalLens = settings.liquidGlassLens,
                         onClick = onBack
                     )
                     Spacer(modifier = Modifier.width(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .liquidGlass(backdrop = backdrop, shape = RoundedCornerShape(50), useOpticalLens = settings.liquidGlassLens)
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = "Settings",
-                            color = AppColors.TextPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        color = AppColors.TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
+
+    if (showLanguageDialog) {
+        val systemDefaultLabel = stringResource(R.string.lang_system)
+        LiquidGlassAlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            title = {
+                Text(
+                    stringResource(R.string.settings_app_language),
+                    color = AppColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val options = listOf("" to systemDefaultLabel) +
+                        AppLanguageManager.supportedLanguages.map { it.tag to it.nativeName }
+                    options.forEach { (tag, label) ->
+                        val isSelected = if (tag.isBlank()) {
+                            currentLanguageTag.isBlank()
+                        } else {
+                            currentLanguageTag.equals(tag, ignoreCase = true) ||
+                                (tag == "pt-BR" && currentLanguageTag.startsWith("pt", ignoreCase = true)) ||
+                                (tag == "in" && currentLanguageTag.startsWith("id", ignoreCase = true))
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (isSelected) AppColors.AccentGold.copy(alpha = 0.14f)
+                                    else Color.Transparent
+                                )
+                                .clickable {
+                                    showLanguageDialog = false
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    AppLanguageManager.setAppLanguage(context as? Activity, context, tag)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = AppColors.AccentGold,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguageDialog = false }) {
+                    Text(stringResource(R.string.action_dismiss), color = AppColors.TextSecondary)
+                }
+            }
+        )
+    }
 
     if (showClearCacheDialog) {
         val currentFormatted = formatBytes(cacheSizeBytes)
@@ -549,13 +643,13 @@ private fun BatteryWarningBanner(onAllowClick: () -> Unit) {
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Background updates are restricted",
+                text = stringResource(R.string.settings_battery_banner_title),
                 color = AppColors.TextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "The clock may stop updating.",
+                text = stringResource(R.string.settings_battery_banner_sub),
                 color = AppColors.TextSecondary,
                 fontSize = 12.sp
             )
@@ -569,7 +663,7 @@ private fun BatteryWarningBanner(onAllowClick: () -> Unit) {
                 .padding(horizontal = 14.dp, vertical = 7.dp)
         ) {
             Text(
-                text = "Allow",
+                text = stringResource(R.string.action_allow),
                 color = Color.Black,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
@@ -615,11 +709,14 @@ private fun ThemeSegmentedRow(
     selectedThemeId: String,
     onSelectTheme: (String) -> Unit
 ) {
-    val segments = remember {
+    val lightLabel = stringResource(R.string.theme_light)
+    val darkLabel = stringResource(R.string.theme_dark)
+    val systemLabel = stringResource(R.string.theme_system)
+    val segments = remember(lightLabel, darkLabel, systemLabel) {
         listOf(
-            AppThemeMode.LIGHT_GLASS.id to "Light",
-            AppThemeMode.MIDNIGHT.id to "Dark",
-            AppThemeMode.SYSTEM.id to "System"
+            AppThemeMode.LIGHT_GLASS.id to lightLabel,
+            AppThemeMode.MIDNIGHT.id to darkLabel,
+            AppThemeMode.SYSTEM.id to systemLabel
         )
     }
     Column(
@@ -636,7 +733,7 @@ private fun ThemeSegmentedRow(
             )
             Spacer(modifier = Modifier.width(14.dp))
             Text(
-                text = "App Theme",
+                text = stringResource(R.string.settings_app_theme),
                 color = AppColors.TextPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium
@@ -793,9 +890,9 @@ private fun ThemeSegmentedRow(
 @Composable
 private fun QualityPresetOptions(selected: String, onSelect: (String) -> Unit) {
     val options = listOf(
-        Triple("high", "High Quality", Triple("4K rendering, higher battery", Icons.Rounded.HighQuality, Unit)),
-        Triple("balanced", "Balanced", Triple("1080p rendering (recommended)", Icons.Rounded.Speed, Unit)),
-        Triple("battery_saver", "Battery Saver", Triple("720p, minimal updates", Icons.Rounded.BatterySaver, Unit))
+        Triple("high", stringResource(R.string.preset_high), Triple(stringResource(R.string.preset_high_sub), Icons.Rounded.HighQuality, Unit)),
+        Triple("balanced", stringResource(R.string.preset_balanced), Triple(stringResource(R.string.preset_balanced_sub), Icons.Rounded.Speed, Unit)),
+        Triple("battery_saver", stringResource(R.string.preset_saver), Triple(stringResource(R.string.preset_saver_sub), Icons.Rounded.BatterySaver, Unit))
     )
     options.forEachIndexed { index, (key, title, meta) ->
         val (subtitle, icon, _) = meta
