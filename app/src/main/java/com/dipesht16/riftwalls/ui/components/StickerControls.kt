@@ -50,6 +50,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.rememberAsyncImagePainter
+import androidx.compose.ui.res.stringResource
+import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.data.model.StickerItem
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
 import com.dipesht16.riftwalls.data.service.StickerStorage
@@ -170,7 +172,7 @@ fun StickersTabContent(
                 )
                 Spacer(modifier = Modifier.size(6.dp))
                 Text(
-                    text = "Import PNG",
+                    text = stringResource(R.string.stickers_import_png),
                     color = AppColors.AccentGold,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -202,7 +204,7 @@ fun StickersTabContent(
                     )
                     Spacer(modifier = Modifier.size(6.dp))
                     Text(
-                        text = "Cutting...",
+                        text = stringResource(R.string.stickers_cutting),
                         color = AppColors.TextPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -217,7 +219,7 @@ fun StickersTabContent(
                     )
                     Spacer(modifier = Modifier.size(6.dp))
                     Text(
-                        text = "Cutout Photo",
+                        text = stringResource(R.string.stickers_cutout_photo),
                         color = AppColors.TextPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -230,13 +232,13 @@ fun StickersTabContent(
         // My Stickers (cached permanently on user's device)
         Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = "My Stickers (${savedStickers.size})",
+            text = stringResource(R.string.stickers_my_stickers, savedStickers.size),
             color = AppColors.TextPrimary,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "Saved locally on your device — tap to add to wallpaper",
+            text = stringResource(R.string.stickers_saved_hint),
             color = AppColors.TextSecondary,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
@@ -252,7 +254,7 @@ fun StickersTabContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Import a PNG/WebP or cut out a photo to build your collection",
+                    text = stringResource(R.string.stickers_empty_hint),
                     color = AppColors.TextMuted,
                     fontSize = 11.sp
                 )
@@ -315,7 +317,7 @@ fun StickersTabContent(
         if (config.stickers.isNotEmpty()) {
             Spacer(modifier = Modifier.height(18.dp))
             Text(
-                text = "On This Wallpaper (${config.stickers.size}/$MAX_STICKERS_PER_WALLPAPER)",
+                text = stringResource(R.string.stickers_on_wallpaper, config.stickers.size, MAX_STICKERS_PER_WALLPAPER),
                 color = AppColors.TextPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
@@ -388,12 +390,14 @@ fun StickersTabContent(
 
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Depth Layer",
+                text = stringResource(R.string.stickers_depth_layer),
                 color = AppColors.TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
             Spacer(modifier = Modifier.height(6.dp))
+            val behindLabel = stringResource(R.string.stickers_behind_subject)
+            val frontLabel = stringResource(R.string.stickers_in_front)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -404,7 +408,7 @@ fun StickersTabContent(
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf("behind_subject" to "Behind Subject", "in_front" to "In Front").forEach { (layerKey, label) ->
+                listOf("behind_subject" to behindLabel, "in_front" to frontLabel).forEach { (layerKey, label) ->
                     val active = selectedSticker.layer == layerKey
                     Box(
                         modifier = Modifier
@@ -430,7 +434,7 @@ fun StickersTabContent(
 
             Spacer(modifier = Modifier.height(16.dp))
             DepthSliderRow(
-                label = "Size",
+                label = stringResource(R.string.label_size),
                 valueText = "${(selectedSticker.scale * 100f).roundToInt()}%",
                 value = selectedSticker.scale,
                 min = 0.10f,
@@ -441,7 +445,7 @@ fun StickersTabContent(
             )
             Spacer(modifier = Modifier.height(14.dp))
             DepthSliderRow(
-                label = "Position X",
+                label = stringResource(R.string.label_pos_x),
                 valueText = "${(selectedSticker.x * 100f).roundToInt()}%",
                 value = selectedSticker.x,
                 min = 0f,
@@ -452,7 +456,7 @@ fun StickersTabContent(
             )
             Spacer(modifier = Modifier.height(14.dp))
             DepthSliderRow(
-                label = "Position Y",
+                label = stringResource(R.string.label_pos_y),
                 valueText = "${(selectedSticker.y * 100f).roundToInt()}%",
                 value = selectedSticker.y,
                 min = 0f,
@@ -463,7 +467,7 @@ fun StickersTabContent(
             )
             Spacer(modifier = Modifier.height(14.dp))
             DepthSliderRow(
-                label = "Rotation",
+                label = stringResource(R.string.label_rotation),
                 valueText = "${selectedSticker.rotation.roundToInt()}°",
                 value = selectedSticker.rotation,
                 min = -180f,
@@ -474,7 +478,7 @@ fun StickersTabContent(
             )
             Spacer(modifier = Modifier.height(14.dp))
             DepthSliderRow(
-                label = "Opacity",
+                label = stringResource(R.string.label_opacity),
                 valueText = "${(selectedSticker.opacity * 100f).roundToInt()}%",
                 value = selectedSticker.opacity,
                 min = 0.05f,

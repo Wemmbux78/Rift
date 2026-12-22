@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
+import androidx.compose.ui.res.stringResource
+import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
 import com.dipesht16.riftwalls.data.model.WallpaperData
 import com.dipesht16.riftwalls.ui.theme.AppColors
@@ -160,7 +162,7 @@ fun WallpaperPreview(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Tap to Choose Photo",
+                        text = stringResource(R.string.preview_tap_choose),
                         color = Color.White,
                         fontSize = emptyTitleSp,
                         fontWeight = FontWeight.Bold,
@@ -170,7 +172,7 @@ fun WallpaperPreview(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Select background image from gallery",
+                        text = stringResource(R.string.preview_select_gallery),
                         color = AppColors.TextSecondary,
                         fontSize = emptySubtitleSp,
                         lineHeight = emptySubtitleSp * 1.25f,
@@ -318,8 +320,8 @@ fun WallpaperPreview(
 
             // Layer 4: Date widget (HUD element on top)
             if (config.showDate) {
-                val dateText = remember(config.dateFormat, config.dateAllCaps) {
-                    formatPreviewDate(config.dateFormat, config.dateAllCaps)
+                val dateText = remember(config.dateFormat, config.dateAllCaps, config.dateLocale) {
+                    formatPreviewDate(config.dateFormat, config.dateAllCaps, config.dateLocale)
                 }
                 if (config.liquidGlassClockEnabled && config.dateLiquidGlassEnabled) {
                     val densityPx = density.density
@@ -337,7 +339,8 @@ fun WallpaperPreview(
                                 config = config,
                                 backgroundBitmap = bgForClock,
                                 alignTop = true,
-                                dateTypeface = dateTypeface
+                                dateTypeface = dateTypeface,
+                                shimmerPhase = animPhase
                             )
                         }
                     }
@@ -357,11 +360,15 @@ fun WallpaperPreview(
                         fontWeight = if (config.dateBold) FontWeight.Bold else FontWeight.Normal,
                         textAlign = TextAlign.Center,
                         style = TextStyle(
-                            shadow = Shadow(
-                                color = Color.Black.copy(alpha = 0.54f),
-                                offset = Offset(0f, with(density) { 2.dp.toPx() }),
-                                blurRadius = with(density) { 4.dp.toPx() }
-                            )
+                            shadow = if (config.dateShadowEnabled) {
+                                Shadow(
+                                    color = Color.Black.copy(alpha = 0.54f),
+                                    offset = Offset(0f, with(density) { 2.dp.toPx() }),
+                                    blurRadius = with(density) { 4.dp.toPx() }
+                                )
+                            } else {
+                                null
+                            }
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -448,13 +455,14 @@ fun formatPreviewClock(clockFormat: String, is24Hour: Boolean): String {
     return SimpleDateFormat(pattern, Locale.getDefault()).format(Date())
 }
 
-fun formatPreviewDate(format: String, allCaps: Boolean): String {
+fun formatPreviewDate(format: String, allCaps: Boolean, localeTag: String = ""): String {
+    val locale = if (localeTag.isBlank()) Locale.ENGLISH else Locale.forLanguageTag(localeTag)
     val raw = try {
-        SimpleDateFormat(format, Locale.getDefault()).format(Date())
+        SimpleDateFormat(format, locale).format(Date())
     } catch (_: Exception) {
-        SimpleDateFormat("EEE, MMM dd", Locale.getDefault()).format(Date())
+        SimpleDateFormat("EEE, MMM dd", locale).format(Date())
     }
-    return if (allCaps) raw.uppercase(Locale.getDefault()) else raw
+    return if (allCaps) raw.uppercase(locale) else raw
 }
 
 /**
@@ -539,7 +547,7 @@ fun renderProjectThumbnail(
 
     // Date
     if (config.showDate) {
-        val dateText = formatPreviewDate(config.dateFormat, config.dateAllCaps)
+        val dateText = formatPreviewDate(config.dateFormat, config.dateAllCaps, config.dateLocale)
         val thumbDateTypeface = FontHelper.getTypeface(context, config.dateFont)
         ClockGlassRenderer.drawDateLayer(
             canvas = canvas,

@@ -45,6 +45,7 @@ class DepthWallpaperService : WallpaperService() {
         private var loadJob: Job? = null
 
         private var backgroundBitmap: Bitmap? = null
+        private var homeBackgroundBitmap: Bitmap? = null
         private var foregroundBitmap: Bitmap? = null
         private var foregroundShadowBitmap: Bitmap? = null
         private val stickerBitmaps = mutableMapOf<String, Bitmap>()
@@ -52,6 +53,7 @@ class DepthWallpaperService : WallpaperService() {
         private var shadowOffsetY: Float = 0f
 
         private var loadedBgPath: String? = null
+        private var loadedHomeBgPath: String? = null
         private var loadedFgPath: String? = null
         private var loadedWidth: Int = 0
         private var loadedHeight: Int = 0
@@ -110,6 +112,7 @@ class DepthWallpaperService : WallpaperService() {
             prefs.registerOnSharedPreferenceChangeListener(this)
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
             }
             registerReceiver(lockStateReceiver, filter)
@@ -190,20 +193,29 @@ class DepthWallpaperService : WallpaperService() {
             val targetW = canvasWidth
             val targetH = canvasHeight
             val targetBgPath = config.backgroundPath
+            val targetHomeBgPath = config.homeBackgroundPath
             val targetFgPath = config.foregroundPath
 
             val needBg = (backgroundBitmap == null || backgroundBitmap?.isRecycled == true ||
                 loadedBgPath != targetBgPath || loadedWidth != targetW || loadedHeight != targetH) &&
                 !targetBgPath.isNullOrEmpty()
+            val needHomeBg = (homeBackgroundBitmap == null || homeBackgroundBitmap?.isRecycled == true ||
+                loadedHomeBgPath != targetHomeBgPath || loadedWidth != targetW || loadedHeight != targetH) &&
+                !targetHomeBgPath.isNullOrEmpty()
             val needFg = (foregroundBitmap == null || foregroundBitmap?.isRecycled == true ||
                 loadedFgPath != targetFgPath || loadedWidth != targetW || loadedHeight != targetH) &&
                 !targetFgPath.isNullOrEmpty()
 
-            if (!needBg && !needFg) {
+            if (!needBg && !needHomeBg && !needFg) {
                 if (targetBgPath.isNullOrEmpty() && backgroundBitmap != null) {
                     if (backgroundBitmap?.isRecycled == false) backgroundBitmap?.recycle()
                     backgroundBitmap = null
                     loadedBgPath = null
+                }
+                if (targetHomeBgPath.isNullOrEmpty() && homeBackgroundBitmap != null) {
+                    if (homeBackgroundBitmap?.isRecycled == false) homeBackgroundBitmap?.recycle()
+                    homeBackgroundBitmap = null
+                    loadedHomeBgPath = null
                 }
                 if (targetFgPath.isNullOrEmpty() && foregroundBitmap != null) {
                     if (foregroundBitmap?.isRecycled == false) foregroundBitmap?.recycle()
@@ -220,6 +232,10 @@ class DepthWallpaperService : WallpaperService() {
             loadJob = serviceScope.launch {
                 val newBg = if (needBg) {
                     BitmapLoader.loadOptimizedBitmap(targetBgPath, targetW, targetH)
+                } else null
+
+                val newHomeBg = if (needHomeBg) {
+                    BitmapLoader.loadOptimizedBitmap(targetHomeBgPath, targetW, targetH)
                 } else null
 
                 val newFg = if (needFg) {
@@ -246,6 +262,7 @@ class DepthWallpaperService : WallpaperService() {
                 withContext(Dispatchers.Main) {
                     if (targetW != canvasWidth || targetH != canvasHeight) {
                         newBg?.recycle()
+                        newHomeBg?.recycle()
                         newFg?.recycle()
                         newShadow?.recycle()
                         return@withContext
@@ -254,6 +271,11 @@ class DepthWallpaperService : WallpaperService() {
                         if (backgroundBitmap?.isRecycled == false) backgroundBitmap?.recycle()
                         backgroundBitmap = newBg
                         loadedBgPath = targetBgPath
+                    }
+                    if (needHomeBg) {
+                        if (homeBackgroundBitmap?.isRecycled == false) homeBackgroundBitmap?.recycle()
+                        homeBackgroundBitmap = newHomeBg
+                        loadedHomeBgPath = targetHomeBgPath
                     }
                     if (needFg) {
                         if (foregroundBitmap?.isRecycled == false) foregroundBitmap?.recycle()
@@ -291,12 +313,12 @@ class DepthWallpaperService : WallpaperService() {
             }
 
             strokePaint.apply {
-                color = Color.BLACK
+                color = if (config.strokeEnabled) config.strokeColor else Color.BLACK
                 textSize = config.fontSize * canvasWidth
                 isAntiAlias = true
                 textAlign = Paint.Align.CENTER
                 style = Paint.Style.STROKE
-                val strokeDp = (if (config.strokeEnabled) 6f else 0f) + (if (config.edgeStrokeEnabled) 2f else 0f)
+                val strokeDp = (if (config.strokeEnabled) config.strokeWidth else 0f) + (if (config.edgeStrokeEnabled) 2f else 0f)
                 strokeWidth = strokeDp * density
                 typeface = clockPaint.typeface
                 letterSpacing = clockPaint.letterSpacing
@@ -306,6 +328,8 @@ class DepthWallpaperService : WallpaperService() {
         private fun recycleBitmaps() {
             backgroundBitmap?.recycle()
             backgroundBitmap = null
+            homeBackgroundBitmap?.recycle()
+            homeBackgroundBitmap = null
             foregroundBitmap?.recycle()
             foregroundBitmap = null
             foregroundShadowBitmap?.recycle()
@@ -314,6 +338,8 @@ class DepthWallpaperService : WallpaperService() {
             stickerBitmaps.clear()
             ClockGlassRenderer.clearCache()
             loadedBgPath = null
+            loadedHomeBgPath = null
+            loadedFgPath = null
             loadedFgPath = null
         }
 
@@ -323,6 +349,10 @@ class DepthWallpaperService : WallpaperService() {
             // Respect Android Battery Saver — pause animations automatically
             if (powerManager?.isPowerSaveMode == true) return false
             val isLocked = keyguardManager?.isKeyguardLocked ?: false
+            // If a separate plain Home wallpaper is active and the phone is unlocked, stay static
+            if (!isLocked && homeBackgroundBitmap != null && homeBackgroundBitmap?.isRecycled == false) {
+                return false
+            }
             return when (config.liveDisplayTarget) {
                 "lock" -> isLocked
                 "home" -> !isLocked
@@ -355,8 +385,16 @@ class DepthWallpaperService : WallpaperService() {
             } ?: return
             try {
                 val animPhase = getCurrentAnimPhase()
-                drawBackground(canvas)
                 val isLocked = keyguardManager?.isKeyguardLocked ?: false
+                val homeBg = homeBackgroundBitmap
+                val showSeparateHome = !isLocked && homeBg != null && !homeBg.isRecycled
+
+                if (showSeparateHome) {
+                    drawHomeBackground(canvas, homeBg)
+                    return
+                }
+
+                drawBackground(canvas)
                 val target = if (::config.isInitialized) config.liveDisplayTarget else "both"
                 val showDepthClock = when (target) {
                     "lock" -> isLocked
@@ -383,7 +421,7 @@ class DepthWallpaperService : WallpaperService() {
                         )
                     }
                     if (::config.isInitialized && config.showDate) {
-                        drawDate(canvas)
+                        drawDate(canvas, animPhase)
                     }
                     if (::config.isInitialized && config.customTextEnabled && config.customText.isNotBlank()) {
                         val batteryPct = if (config.customText.contains("{BATTERY}", ignoreCase = true)) {
@@ -409,6 +447,22 @@ class DepthWallpaperService : WallpaperService() {
             } finally {
                 surfaceHolder.unlockCanvasAndPost(canvas)
             }
+        }
+
+        private fun drawHomeBackground(canvas: Canvas, bmp: Bitmap) {
+            val srcRatio = bmp.width.toFloat() / bmp.height.toFloat()
+            val dstRatio = canvasWidth.toFloat() / canvasHeight.toFloat()
+            val srcRect = if (srcRatio > dstRatio) {
+                val newW = (bmp.height * dstRatio).toInt()
+                val left = (bmp.width - newW) / 2
+                Rect(left, 0, left + newW, bmp.height)
+            } else {
+                val newH = (bmp.width / dstRatio).toInt()
+                val top = (bmp.height - newH) / 2
+                Rect(0, top, bmp.width, top + newH)
+            }
+            destRect.set(0, 0, canvasWidth, canvasHeight)
+            canvas.drawBitmap(bmp, srcRect, destRect, bitmapPaint)
         }
 
         private fun drawBackground(canvas: Canvas) {
@@ -532,9 +586,14 @@ class DepthWallpaperService : WallpaperService() {
             }
         }
 
-        private fun drawDate(canvas: Canvas) {
+        private fun drawDate(canvas: Canvas, animPhase: Float = 0f) {
             var dateText = getFormattedDate()
-            if (config.dateAllCaps) dateText = dateText.uppercase()
+            val dateLocaleObj = if (config.dateLocale.isBlank()) {
+                Locale.ENGLISH
+            } else {
+                Locale.forLanguageTag(config.dateLocale)
+            }
+            if (config.dateAllCaps) dateText = dateText.uppercase(dateLocaleObj)
 
             val dateTypeface = FontHelper.getTypeface(this@DepthWallpaperService, config.dateFont)
             ClockGlassRenderer.drawDateLayer(
@@ -546,11 +605,17 @@ class DepthWallpaperService : WallpaperService() {
                 config = config,
                 backgroundBitmap = backgroundBitmap,
                 alignTop = true,
-                dateTypeface = dateTypeface
+                dateTypeface = dateTypeface,
+                shimmerPhase = animPhase
             )
         }
 
         private fun getFormattedDate(): String {
+            val locale = if (config.dateLocale.isBlank()) {
+                Locale.ENGLISH
+            } else {
+                Locale.forLanguageTag(config.dateLocale)
+            }
             return try {
                 val pattern = when (config.dateFormat) {
                     "MMM dd, yyyy" -> "MMM dd, yyyy"
@@ -559,9 +624,9 @@ class DepthWallpaperService : WallpaperService() {
                     "EEEE, MMMM dd" -> "EEEE, MMMM dd"
                     else -> "EEE, MMM dd"
                 }
-                SimpleDateFormat(pattern, Locale.getDefault()).format(Date())
+                SimpleDateFormat(pattern, locale).format(Date())
             } catch (_: Exception) {
-                SimpleDateFormat("EEE, MMM dd", Locale.getDefault()).format(Date())
+                SimpleDateFormat("EEE, MMM dd", locale).format(Date())
             }
         }
 

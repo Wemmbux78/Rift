@@ -51,6 +51,8 @@ data class WallpaperConfig(
     val textOpacity: Float = 1.0f,
     val shadowEnabled: Boolean = true,
     val strokeEnabled: Boolean = false,
+    val strokeColor: Int = -16777216, // 0xFF000000
+    val strokeWidth: Float = 6.0f,
     val edgeStrokeEnabled: Boolean = false,
     val atmosphericDepthEnabled: Boolean = false,
     val liquidGlassClockEnabled: Boolean = false,
@@ -74,6 +76,7 @@ data class WallpaperConfig(
     // File paths (populated when saved to Live Wallpaper prefs)
     val backgroundPath: String? = null,
     val foregroundPath: String? = null,
+    val homeBackgroundPath: String? = null,
 
     // Date Widget
     val showDate: Boolean = false,
@@ -88,7 +91,10 @@ data class WallpaperConfig(
     val dateAllCaps: Boolean = true,
     val dateBold: Boolean = false,
     val dateLiquidGlassEnabled: Boolean = true,
+    val dateShadowEnabled: Boolean = true,
+    val dateGlassShimmerEnabled: Boolean = true,
     val dateFont: String = "Roboto",
+    val dateLocale: String = "", // "" = follow app/system locale
     val liveDisplayTarget: String = "both", // "home" | "lock" | "both"
 
     // Custom Text / Second Widget Slot
@@ -138,6 +144,8 @@ data class WallpaperConfig(
 
             putBoolean("shadowEnabled", shadowEnabled)
             putBoolean("strokeEnabled", strokeEnabled)
+            putInt("strokeColor", strokeColor)
+            putFloat("strokeWidth", strokeWidth)
             putBoolean("edgeStrokeEnabled", edgeStrokeEnabled)
             putBoolean("atmosphericDepthEnabled", atmosphericDepthEnabled)
             putBoolean("liquidGlassClockEnabled", liquidGlassClockEnabled)
@@ -159,6 +167,11 @@ data class WallpaperConfig(
 
             putString("backgroundPath", backgroundImagePath)
             putString("foregroundPath", foregroundImagePath)
+            if (homeBackgroundPath != null) {
+                putString("homeBackgroundPath", homeBackgroundPath)
+            } else {
+                remove("homeBackgroundPath")
+            }
 
             putBoolean("showDate", showDate)
             putFloat("dateFontSize", dateFontSize)
@@ -176,7 +189,10 @@ data class WallpaperConfig(
             putBoolean("dateAllCaps", dateAllCaps)
             putBoolean("dateBold", dateBold)
             putBoolean("dateLiquidGlassEnabled", dateLiquidGlassEnabled)
+            putBoolean("dateShadowEnabled", dateShadowEnabled)
+            putBoolean("dateGlassShimmerEnabled", dateGlassShimmerEnabled)
             putString("dateFont", dateFont)
+            putString("dateLocale", dateLocale)
             putString("liveDisplayTarget", liveDisplayTarget)
             putBoolean("customTextEnabled", customTextEnabled)
             putString("customText", customText)
@@ -193,6 +209,24 @@ data class WallpaperConfig(
 
     companion object {
         const val PREFS_NAME = "wallpaper_config"
+
+        fun getHomeBackgroundPath(context: Context): String? {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString("homeBackgroundPath", null)
+                ?.takeIf { it.isNotBlank() }
+        }
+
+        fun setHomeBackgroundPath(context: Context, path: String?) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().apply {
+                if (!path.isNullOrBlank()) {
+                    putString("homeBackgroundPath", path)
+                } else {
+                    remove("homeBackgroundPath")
+                }
+                apply()
+            }
+        }
 
         fun fromSharedPreferences(context: Context): WallpaperConfig {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -218,6 +252,8 @@ data class WallpaperConfig(
                 textOpacity = prefs.getFloat("textOpacity", 1.0f),
                 shadowEnabled = prefs.getBoolean("shadowEnabled", true),
                 strokeEnabled = prefs.getBoolean("strokeEnabled", false),
+                strokeColor = prefs.getInt("strokeColor", -16777216),
+                strokeWidth = prefs.getFloat("strokeWidth", 6.0f),
                 edgeStrokeEnabled = prefs.getBoolean("edgeStrokeEnabled", false),
                 atmosphericDepthEnabled = prefs.getBoolean("atmosphericDepthEnabled", false),
                 liquidGlassClockEnabled = prefs.getBoolean("liquidGlassClockEnabled", false),
@@ -237,6 +273,7 @@ data class WallpaperConfig(
                 leftSkew = prefs.getFloat("leftSkew", 0.0f),
                 backgroundPath = prefs.getString("backgroundPath", null),
                 foregroundPath = prefs.getString("foregroundPath", null),
+                homeBackgroundPath = prefs.getString("homeBackgroundPath", null),
                 showDate = prefs.getBoolean("showDate", false),
                 dateFontSize = prefs.getFloat("dateFontSize", 0.034f),
                 dateHorizontalPos = prefs.getFloat("dateHorizontalPos", 0.50f),
@@ -249,7 +286,10 @@ data class WallpaperConfig(
                 dateAllCaps = prefs.getBoolean("dateAllCaps", true),
                 dateBold = prefs.getBoolean("dateBold", false),
                 dateLiquidGlassEnabled = prefs.getBoolean("dateLiquidGlassEnabled", true),
+                dateShadowEnabled = prefs.getBoolean("dateShadowEnabled", true),
+                dateGlassShimmerEnabled = prefs.getBoolean("dateGlassShimmerEnabled", true),
                 dateFont = prefs.getString("dateFont", "Roboto") ?: "Roboto",
+                dateLocale = prefs.getString("dateLocale", "") ?: "",
                 liveDisplayTarget = prefs.getString("liveDisplayTarget", "both") ?: "both",
                 customTextEnabled = prefs.getBoolean("customTextEnabled", false),
                 customText = prefs.getString("customText", "") ?: "",

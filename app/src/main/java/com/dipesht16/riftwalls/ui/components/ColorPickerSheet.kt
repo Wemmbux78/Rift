@@ -70,6 +70,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.ui.theme.AppColors
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -158,10 +160,11 @@ fun StudioColorPickerRow(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "Edit",
+                    text = stringResource(R.string.color_edit),
                     color = AppColors.TextPrimary,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
             }
             if (isEnabled) {
@@ -274,7 +277,7 @@ fun StudioGradientControls(
                             )
                             Column {
                                 Text(
-                                    text = stopLabel,
+                                    text = if (idx == 0) stringResource(R.string.gradient_start) else stringResource(R.string.gradient_end),
                                     color = AppColors.TextSecondary,
                                     fontSize = 10.sp,
                                     lineHeight = 10.sp
@@ -347,7 +350,7 @@ fun StudioGradientControls(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Angle",
+                        text = stringResource(R.string.gradient_angle),
                         color = AppColors.TextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
@@ -956,7 +959,7 @@ fun ColorPickerBottomSheet(
                             }
                         },
                         singleLine = true,
-                        label = { Text("Hex Code", color = AppColors.TextSecondary, fontSize = 12.sp) },
+                        label = { Text(stringResource(R.string.color_hex), color = AppColors.TextSecondary, fontSize = 12.sp) },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                         textStyle = androidx.compose.ui.text.TextStyle(
                             color = AppColors.TextPrimary,
@@ -996,7 +999,7 @@ fun ColorPickerBottomSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Reset",
+                            text = stringResource(R.string.action_reset),
                             color = AppColors.TextPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
@@ -1019,7 +1022,7 @@ fun ColorPickerBottomSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (isGradientMode && onApplyGradient != null) "Apply Gradient" else "Apply Color",
+                            text = stringResource(R.string.color_apply),
                             color = AppColors.AccentGold,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold

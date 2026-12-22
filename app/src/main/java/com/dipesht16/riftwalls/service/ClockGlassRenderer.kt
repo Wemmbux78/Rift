@@ -238,9 +238,9 @@ object ClockGlassRenderer {
             if (config.edgeStrokeEnabled || config.strokeEnabled) {
                 val strokePaint = Paint(basePaint).apply {
                     shader = null
-                    color = Color.BLACK
+                    color = if (config.strokeEnabled) config.strokeColor else Color.BLACK
                     style = Paint.Style.STROKE
-                    val strokeDp = (if (config.strokeEnabled) 6f else 0f) +
+                    val strokeDp = (if (config.strokeEnabled) config.strokeWidth else 0f) +
                         (if (config.edgeStrokeEnabled) config.edgeWidth.coerceAtMost(8f) else 0f)
                     strokeWidth = strokeDp * widthScale
                     clearShadowLayer()
@@ -489,7 +489,8 @@ object ClockGlassRenderer {
         config: WallpaperConfig,
         backgroundBitmap: Bitmap?,
         alignTop: Boolean = false,
-        dateTypeface: Typeface = Typeface.DEFAULT
+        dateTypeface: Typeface = Typeface.DEFAULT,
+        shimmerPhase: Float = 0f
     ) {
         if (canvasWidth <= 0 || canvasHeight <= 0 || dateText.isEmpty()) return
 
@@ -533,16 +534,20 @@ object ClockGlassRenderer {
                     Shader.TileMode.CLAMP
                 )
             }
-            datePaint.setShadowLayer(4f * widthScale, 0f, 2f * widthScale, Color.argb(138, 0, 0, 0))
+            if (config.dateShadowEnabled) {
+                datePaint.setShadowLayer(4f * widthScale, 0f, 2f * widthScale, Color.argb(138, 0, 0, 0))
+            }
             canvas.drawText(dateText, x, y, datePaint)
             return
         }
 
-        val shadowPaint = Paint(datePaint).apply {
-            color = Color.argb(95, 0, 0, 0)
-            setShadowLayer(6f * widthScale, 0f, 3f * widthScale, Color.argb(160, 0, 0, 0))
+        if (config.dateShadowEnabled) {
+            val shadowPaint = Paint(datePaint).apply {
+                color = Color.argb(95, 0, 0, 0)
+                setShadowLayer(6f * widthScale, 0f, 3f * widthScale, Color.argb(160, 0, 0, 0))
+            }
+            canvas.drawText(dateText, x, y, shadowPaint)
         }
-        canvas.drawText(dateText, x, y, shadowPaint)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             canvas.isHardwareAccelerated &&
@@ -565,7 +570,9 @@ object ClockGlassRenderer {
                 gradientEnabled = hasDateGradient,
                 gradientStartColor = config.dateColor,
                 gradientEndColor = dateGradEndColor,
-                gradientEndpoints = dateGradEndpoints
+                gradientEndpoints = dateGradEndpoints,
+                shimmerPhase = shimmerPhase,
+                shimmerEnabled = config.glassShimmerEnabled && config.dateGlassShimmerEnabled
             )
         } else {
             drawFallbackLiquidGlassClock(
@@ -609,7 +616,8 @@ object ClockGlassRenderer {
         gradientStartColor: Int = Color.WHITE,
         gradientEndColor: Int = Color.WHITE,
         gradientEndpoints: FloatArray = floatArrayOf(0f, 0f, 1f, 0f),
-        shimmerPhase: Float = 0f
+        shimmerPhase: Float = 0f,
+        shimmerEnabled: Boolean = config.glassShimmerEnabled
     ) {
         // 1. Render crisp glyph mask bitmap
         val maskBitmap = Bitmap.createBitmap(canvasWidth, canvasHeight, Bitmap.Config.ALPHA_8)
@@ -679,7 +687,7 @@ object ClockGlassRenderer {
             setFloatUniform("gradVec", gx, gy)
             setFloatUniform("gradLenSq", max(gx * gx + gy * gy, 1f))
             setFloatUniform("shimmerPhase", shimmerPhase.coerceIn(0f, 1f))
-            setFloatUniform("shimmerEnabled", if (config.glassShimmerEnabled) 1f else 0f)
+            setFloatUniform("shimmerEnabled", if (shimmerEnabled) 1f else 0f)
         }
 
         val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -723,7 +731,8 @@ object ClockGlassRenderer {
         gradientStartColor: Int = Color.WHITE,
         gradientEndColor: Int = Color.WHITE,
         gradientEndpoints: FloatArray = floatArrayOf(0f, 0f, 1f, 0f),
-        shimmerPhase: Float = 0f
+        shimmerPhase: Float = 0f,
+        shimmerEnabled: Boolean = config.glassShimmerEnabled
     ) {
         val interiorLayer = canvas.saveLayer(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(), null)
         canvas.save()

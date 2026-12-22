@@ -76,6 +76,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
 import com.dipesht16.riftwalls.ui.theme.AppColors
 import com.dipesht16.riftwalls.ui.theme.FontCategory
@@ -589,7 +591,7 @@ fun UnlockControlsHint() {
         Spacer(modifier = Modifier.height(32.dp))
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
-                text = "Please select an image to unlock controls",
+                text = stringResource(R.string.studio_unlock_hint),
                 color = AppColors.AccentGold.copy(alpha = 0.6f),
                 fontSize = 13.sp,
                 fontStyle = FontStyle.Italic
@@ -625,12 +627,12 @@ fun DateTabContent(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Show Date",
+                    text = stringResource(R.string.studio_show_date),
                     color = if (isEnabled) Color.White else Color.Gray,
                     fontSize = 16.sp
                 )
                 Text(
-                    text = "Display date below the clock",
+                    text = stringResource(R.string.studio_show_date_sub),
                     color = if (isEnabled) AppColors.TextMuted else Color.DarkGray,
                     fontSize = 13.sp
                 )
@@ -650,7 +652,7 @@ fun DateTabContent(
         val slidersEnabled = config.showDate && isEnabled
         Column(modifier = Modifier.alpha(if (slidersEnabled) 1f else 0.35f)) {
             DepthSliderRow(
-                label = "Font Size",
+                label = stringResource(R.string.studio_font_size),
                 valueText = String.format("%.1f%%", config.dateFontSize * 100f),
                 value = config.dateFontSize,
                 min = 0.01f,
@@ -660,7 +662,7 @@ fun DateTabContent(
             )
             Spacer(modifier = Modifier.height(20.dp))
             DepthSliderRow(
-                label = "Horizontal Position",
+                label = stringResource(R.string.studio_horiz_pos),
                 valueText = "${(config.dateHorizontalPos * 100f).roundToInt()}%",
                 value = config.dateHorizontalPos,
                 min = 0f,
@@ -670,7 +672,7 @@ fun DateTabContent(
             )
             Spacer(modifier = Modifier.height(20.dp))
             DepthSliderRow(
-                label = "Vertical Position",
+                label = stringResource(R.string.studio_vert_pos),
                 valueText = "${(config.dateVerticalPos * 100f).roundToInt()}%",
                 value = config.dateVerticalPos,
                 min = 0f,
@@ -682,15 +684,15 @@ fun DateTabContent(
 
         Spacer(modifier = Modifier.height(26.dp))
         Text(
-            text = "Custom Text Slot",
+            text = stringResource(R.string.studio_custom_text),
             color = if (isEnabled) Color.White else Color.Gray,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(6.dp))
         StudioToggleRow(
-            label = "Enable Custom Text",
-            subtitle = "Quote, name, or use {BATTERY} for live battery %",
+            label = stringResource(R.string.studio_enable_custom_text),
+            subtitle = stringResource(R.string.studio_custom_text_sub),
             checked = config.customTextEnabled,
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(customTextEnabled = it)) }
@@ -794,7 +796,7 @@ fun DateSettingsTabContent(
     ) {
         if (isEnabled && !config.showDate) {
             Text(
-                text = "Please enable Show Date in Date tab to use this section",
+                text = stringResource(R.string.studio_enable_date_hint),
                 color = AppColors.AccentGold,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -803,7 +805,7 @@ fun DateSettingsTabContent(
         }
 
         StudioColorPickerRow(
-            title = "Date Color",
+            title = stringResource(R.string.studio_date_color),
             selectedColor = config.dateColor,
             defaultColor = -1,
             isEnabled = dateStyleEnabled && !config.dateGradientEnabled,
@@ -814,8 +816,8 @@ fun DateSettingsTabContent(
 
         Spacer(modifier = Modifier.height(14.dp))
         StudioGradientControls(
-            label = "Date Gradient",
-            subtitle = "Blend two colors across the date",
+            label = stringResource(R.string.gradient_date_title),
+            subtitle = stringResource(R.string.gradient_date_sub),
             enabled = config.dateGradientEnabled,
             isSectionEnabled = dateStyleEnabled,
             startColor = config.dateColor,
@@ -856,7 +858,7 @@ fun DateSettingsTabContent(
 
         Spacer(modifier = Modifier.height(28.dp))
         StudioSectionHeader(
-            title = "Date Format",
+            title = stringResource(R.string.studio_date_format),
             isEnabled = dateStyleEnabled,
             onReset = { onConfigChanged(config.copy(dateFormat = "EEE, MMM dd")) }
         )
@@ -899,8 +901,58 @@ fun DateSettingsTabContent(
         }
 
         Spacer(modifier = Modifier.height(28.dp))
+        StudioSectionHeader(
+            title = stringResource(R.string.studio_date_language),
+            isEnabled = dateStyleEnabled,
+            onReset = { onConfigChanged(config.copy(dateLocale = "")) }
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        val appDefaultDateLang = stringResource(R.string.studio_date_language_app)
+        val dateLanguages = remember(appDefaultDateLang) {
+            listOf(
+                "" to appDefaultDateLang,
+                "en" to "English",
+                "pt-BR" to "Português (BR)",
+                "es" to "Español",
+                "hi" to "हिन्दी",
+                "in" to "Indonesia",
+                "ru" to "Русский"
+            )
+        }
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (dateStyleEnabled) 1f else 0.45f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(end = 8.dp)
+        ) {
+            items(dateLanguages, key = { it.first }) { (tag, label) ->
+                val isSelected = config.dateLocale == tag
+                Box(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
+                        .clickable(enabled = dateStyleEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onConfigChanged(config.copy(dateLocale = tag))
+                        }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (isSelected) AppColors.AccentGold else Color.White.copy(alpha = 0.84f),
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
         FontFamilyPickerSection(
-            title = "Date Font",
+            title = stringResource(R.string.studio_date_font),
             selectedFontId = config.dateFont,
             previewText = "Mon 15",
             previewFontSizeSp = 17f,
@@ -910,7 +962,7 @@ fun DateSettingsTabContent(
         )
 
         Spacer(modifier = Modifier.height(28.dp))
-        StudioSectionHeader(title = "Text Style", isEnabled = dateStyleEnabled)
+        StudioSectionHeader(title = stringResource(R.string.studio_text_style), isEnabled = dateStyleEnabled)
         Spacer(modifier = Modifier.height(8.dp))
         Column(
             modifier = Modifier
@@ -930,7 +982,7 @@ fun DateSettingsTabContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("All Caps", color = if (dateStyleEnabled) Color.White else Color.Gray, fontSize = 15.sp)
+                    Text(stringResource(R.string.studio_date_caps), color = if (dateStyleEnabled) Color.White else Color.Gray, fontSize = 15.sp)
                     Text("MON, JAN 15", color = AppColors.TextMuted, fontSize = 12.sp)
                 }
                 LiquidGlassSwitch(
@@ -951,8 +1003,8 @@ fun DateSettingsTabContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Bold Text", color = if (dateStyleEnabled) Color.White else Color.Gray, fontSize = 15.sp)
-                    Text("Heavier font weight", color = AppColors.TextMuted, fontSize = 12.sp)
+                    Text(stringResource(R.string.studio_date_bold), color = if (dateStyleEnabled) Color.White else Color.Gray, fontSize = 15.sp)
+                    Text(stringResource(R.string.studio_date_bold_sub), color = AppColors.TextMuted, fontSize = 12.sp)
                 }
                 LiquidGlassSwitch(
                     checked = config.dateBold,
@@ -974,12 +1026,12 @@ fun DateSettingsTabContent(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "Remove Glass Style",
+                        stringResource(R.string.studio_remove_glass),
                         color = if (dateStyleEnabled) Color.White else Color.Gray,
                         fontSize = 15.sp
                     )
                     Text(
-                        "Keep date solid when Liquid Glass is active",
+                        stringResource(R.string.studio_remove_glass_sub),
                         color = AppColors.TextMuted,
                         fontSize = 12.sp
                     )
@@ -993,10 +1045,90 @@ fun DateSettingsTabContent(
                     enabled = dateStyleEnabled
                 )
             }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = dateStyleEnabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onConfigChanged(config.copy(dateShadowEnabled = !config.dateShadowEnabled))
+                    }
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.studio_date_shadow),
+                        color = if (dateStyleEnabled) Color.White else Color.Gray,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        stringResource(R.string.studio_date_shadow_sub),
+                        color = AppColors.TextMuted,
+                        fontSize = 12.sp
+                    )
+                }
+                LiquidGlassSwitch(
+                    checked = config.dateShadowEnabled,
+                    onCheckedChange = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onConfigChanged(config.copy(dateShadowEnabled = it))
+                    },
+                    enabled = dateStyleEnabled
+                )
+            }
+            val removeDateShimmer = !config.dateGlassShimmerEnabled
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = dateStyleEnabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onConfigChanged(config.copy(dateGlassShimmerEnabled = !config.dateGlassShimmerEnabled))
+                    }
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.studio_remove_date_shimmer),
+                        color = if (dateStyleEnabled) Color.White else Color.Gray,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        stringResource(R.string.studio_remove_date_shimmer_sub),
+                        color = AppColors.TextMuted,
+                        fontSize = 12.sp
+                    )
+                }
+                LiquidGlassSwitch(
+                    checked = removeDateShimmer,
+                    onCheckedChange = { shouldRemove ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onConfigChanged(config.copy(dateGlassShimmerEnabled = !shouldRemove))
+                    },
+                    enabled = dateStyleEnabled
+                )
+            }
         }
 
         if (!isEnabled) UnlockControlsHint()
     }
+}
+
+@Composable
+private fun fontCategoryLabel(category: FontCategory): String = when (category) {
+    FontCategory.ALL -> stringResource(R.string.font_cat_all)
+    FontCategory.FAVORITES -> category.label
+    FontCategory.TALL -> stringResource(R.string.font_cat_tall)
+    FontCategory.FAMILIES -> stringResource(R.string.font_cat_families)
+    FontCategory.MODERN -> stringResource(R.string.font_cat_modern)
+    FontCategory.ANIME -> stringResource(R.string.font_cat_anime)
+    FontCategory.CYBER_PIXEL -> stringResource(R.string.font_cat_cyber)
+    FontCategory.GRUNGE -> stringResource(R.string.font_cat_grunge)
+    FontCategory.PLAYFUL -> stringResource(R.string.font_cat_playful)
+    FontCategory.DISPLAY -> stringResource(R.string.font_cat_display)
+    FontCategory.SYSTEM -> stringResource(R.string.font_cat_system)
 }
 
 @Composable
@@ -1084,7 +1216,7 @@ fun FontFamilyPickerSection(
                     )
                 } else {
                     Text(
-                        text = category.label,
+                        text = fontCategoryLabel(category),
                         color = if (isCatSelected) AppColors.AccentGold else AppColors.TextSecondary,
                         fontSize = 12.sp,
                         fontWeight = if (isCatSelected) FontWeight.SemiBold else FontWeight.Medium
