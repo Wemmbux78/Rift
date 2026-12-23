@@ -57,6 +57,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -1178,6 +1179,61 @@ private fun BasicsTabContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        Text(
+            text = stringResource(R.string.studio_transform_presets),
+            color = if (isEnabled) Color.White else Color.Gray,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val presets = listOf(
+                Triple(stringResource(R.string.studio_preset_normal), 0f to 1.0f, 0f to 0f),
+                Triple(stringResource(R.string.studio_preset_slanted), 0f to 1.0f, -0.22f to 0f),
+                Triple(stringResource(R.string.studio_preset_tilt), -8f to 1.05f, 0.14f to -0.08f),
+                Triple(stringResource(R.string.studio_preset_tall), 0f to 1.35f, 0f to 0f)
+            )
+            presets.forEach { (label, rotStretch, skews) ->
+                val isSelected = kotlin.math.abs(config.rotation - rotStretch.first) < 0.5f &&
+                    kotlin.math.abs(config.stretch - rotStretch.second) < 0.02f &&
+                    kotlin.math.abs(config.horizontalSkew - skews.first) < 0.02f &&
+                    kotlin.math.abs(config.verticalSkew - skews.second) < 0.02f &&
+                    kotlin.math.abs(config.bottomSkewH) < 0.02f &&
+                    kotlin.math.abs(config.leftSkew) < 0.02f
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
+                        .clickable(enabled = isEnabled) {
+                            onConfigChanged(
+                                config.copy(
+                                    rotation = rotStretch.first,
+                                    stretch = rotStretch.second,
+                                    horizontalSkew = skews.first,
+                                    verticalSkew = skews.second,
+                                    bottomSkewH = 0f,
+                                    leftSkew = 0f
+                                )
+                            )
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (isSelected) AppColors.AccentGold else AppColors.TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(18.dp))
         DepthSliderRow(
             label = stringResource(R.string.studio_font_size),
             valueText = "${(config.fontSize * 100f).roundToInt()}%",
@@ -1305,57 +1361,158 @@ private fun TypographyTabContent(
         )
 
         Spacer(modifier = Modifier.height(28.dp))
-        StudioColorPickerRow(
-            title = stringResource(R.string.studio_font_color),
-            selectedColor = config.fontColor,
-            defaultColor = -1,
-            isEnabled = isEnabled && !config.clockGradientEnabled,
-            onColorSelected = {
-                onConfigChanged(config.copy(fontColor = it, clockGradientEnabled = false))
-            }
+        val colorMode = when {
+            config.clockGradientEnabled -> 2
+            config.separateHourMinuteColor && !config.liquidGlassClockEnabled -> 1
+            else -> 0
+        }
+        Text(
+            text = stringResource(R.string.studio_color_mode),
+            color = if (isEnabled) Color.White else Color.Gray,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
         )
-
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val modes = listOf(
+                Triple(0, stringResource(R.string.studio_color_solid), true),
+                Triple(1, stringResource(R.string.studio_color_two_tone), !config.liquidGlassClockEnabled),
+                Triple(2, stringResource(R.string.studio_color_gradient), true)
+            )
+            modes.forEach { (modeId, label, modeAvailable) ->
+                val isSelected = colorMode == modeId
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
+                        .clickable(enabled = isEnabled && modeAvailable) {
+                            when (modeId) {
+                                0 -> onConfigChanged(
+                                    config.copy(
+                                        clockGradientEnabled = false,
+                                        separateHourMinuteColor = false
+                                    )
+                                )
+                                1 -> onConfigChanged(
+                                    config.copy(
+                                        separateHourMinuteColor = true,
+                                        clockGradientEnabled = false,
+                                        hourColor = if (config.hourColor == -1) config.fontColor else config.hourColor
+                                    )
+                                )
+                                2 -> onConfigChanged(
+                                    config.copy(
+                                        clockGradientEnabled = true,
+                                        separateHourMinuteColor = false,
+                                        secondaryColor = config.secondaryColor ?: 0xFFFF00C8.toInt()
+                                    )
+                                )
+                            }
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = when {
+                            !isEnabled || !modeAvailable -> Color.Gray
+                            isSelected -> AppColors.AccentGold
+                            else -> AppColors.TextSecondary
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        if (config.liquidGlassClockEnabled && isEnabled) {
+            Text(
+                text = stringResource(R.string.studio_glass_disable_hint),
+                color = AppColors.TextMuted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
         Spacer(modifier = Modifier.height(14.dp))
-        StudioGradientControls(
-            label = stringResource(R.string.gradient_clock_title),
-            subtitle = stringResource(R.string.gradient_clock_sub),
-            enabled = config.clockGradientEnabled,
-            isSectionEnabled = isEnabled,
-            startColor = config.fontColor,
-            endColor = config.secondaryColor ?: 0xFFFF00C8.toInt(),
-            angle = config.clockGradientAngle,
-            onToggle = { checked ->
-                onConfigChanged(
-                    config.copy(
-                        clockGradientEnabled = checked,
-                        secondaryColor = if (checked) (config.secondaryColor ?: 0xFFFF00C8.toInt()) else config.secondaryColor
-                    )
-                )
-            },
-            onStartColorChanged = { start ->
-                onConfigChanged(config.copy(fontColor = start))
-            },
-            onEndColorChanged = { end ->
-                onConfigChanged(config.copy(secondaryColor = end))
-            },
-            onSwapColors = {
-                val oldEnd = config.secondaryColor ?: 0xFFFF00C8.toInt()
-                onConfigChanged(config.copy(fontColor = oldEnd, secondaryColor = config.fontColor))
-            },
-            onAngleChanged = { angle ->
-                onConfigChanged(config.copy(clockGradientAngle = angle))
-            },
-            onPresetSelected = { start, end, angle ->
-                onConfigChanged(
-                    config.copy(
-                        clockGradientEnabled = true,
-                        fontColor = start,
-                        secondaryColor = end,
-                        clockGradientAngle = angle
-                    )
+        when (colorMode) {
+            0 -> {
+                StudioColorPickerRow(
+                    title = stringResource(R.string.studio_font_color),
+                    selectedColor = config.fontColor,
+                    defaultColor = -1,
+                    isEnabled = isEnabled,
+                    onColorSelected = {
+                        onConfigChanged(config.copy(fontColor = it, clockGradientEnabled = false))
+                    }
                 )
             }
-        )
+            1 -> {
+                StudioColorPickerRow(
+                    title = stringResource(R.string.studio_hour_color),
+                    selectedColor = config.hourColor,
+                    defaultColor = -1,
+                    isEnabled = isEnabled,
+                    onColorSelected = { onConfigChanged(config.copy(hourColor = it)) }
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                StudioColorPickerRow(
+                    title = stringResource(R.string.studio_minute_color),
+                    selectedColor = config.minuteColor,
+                    defaultColor = -1,
+                    isEnabled = isEnabled,
+                    onColorSelected = { onConfigChanged(config.copy(minuteColor = it)) }
+                )
+            }
+            else -> {
+                StudioGradientControls(
+                    label = stringResource(R.string.gradient_clock_title),
+                    subtitle = stringResource(R.string.gradient_clock_sub),
+                    enabled = config.clockGradientEnabled,
+                    isSectionEnabled = isEnabled,
+                    startColor = config.fontColor,
+                    endColor = config.secondaryColor ?: 0xFFFF00C8.toInt(),
+                    angle = config.clockGradientAngle,
+                    onToggle = { checked ->
+                        onConfigChanged(
+                            config.copy(
+                                clockGradientEnabled = checked,
+                                separateHourMinuteColor = false,
+                                secondaryColor = if (checked) (config.secondaryColor ?: 0xFFFF00C8.toInt()) else config.secondaryColor
+                            )
+                        )
+                    },
+                    onStartColorChanged = { start ->
+                        onConfigChanged(config.copy(fontColor = start))
+                    },
+                    onEndColorChanged = { end ->
+                        onConfigChanged(config.copy(secondaryColor = end))
+                    },
+                    onSwapColors = {
+                        val oldEnd = config.secondaryColor ?: 0xFFFF00C8.toInt()
+                        onConfigChanged(config.copy(fontColor = oldEnd, secondaryColor = config.fontColor))
+                    },
+                    onAngleChanged = { angle ->
+                        onConfigChanged(config.copy(clockGradientAngle = angle))
+                    },
+                    onPresetSelected = { start, end, angle ->
+                        onConfigChanged(
+                            config.copy(
+                                clockGradientEnabled = true,
+                                separateHourMinuteColor = false,
+                                fontColor = start,
+                                secondaryColor = end,
+                                clockGradientAngle = angle
+                            )
+                        )
+                    }
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
         StudioSectionHeader(
@@ -1547,6 +1704,8 @@ private fun EffectsTabContent(
             onValueChange = { onConfigChanged(config.copy(textOpacity = it)) },
             onReset = { onConfigChanged(config.copy(textOpacity = 1f)) }
         )
+        Spacer(modifier = Modifier.height(16.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
         Spacer(modifier = Modifier.height(14.dp))
         StudioToggleRow(
             label = stringResource(R.string.studio_shadow),
@@ -1557,13 +1716,25 @@ private fun EffectsTabContent(
         )
         Spacer(modifier = Modifier.height(8.dp))
         StudioToggleRow(
+            label = stringResource(R.string.studio_hollow_text),
+            subtitle = if (config.liquidGlassClockEnabled) {
+                stringResource(R.string.studio_glass_disable_hint)
+            } else {
+                stringResource(R.string.studio_hollow_text_sub)
+            },
+            checked = config.hollowClockEnabled,
+            isEnabled = isEnabled && !config.liquidGlassClockEnabled,
+            onCheckedChange = { onConfigChanged(config.copy(hollowClockEnabled = it)) }
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        StudioToggleRow(
             label = stringResource(R.string.studio_stroke),
             subtitle = stringResource(R.string.studio_stroke_sub),
             checked = config.strokeEnabled,
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(strokeEnabled = it)) }
         )
-        if (config.strokeEnabled) {
+        if (config.strokeEnabled || config.hollowClockEnabled) {
             Spacer(modifier = Modifier.height(10.dp))
             StudioColorPickerRow(
                 title = stringResource(R.string.studio_stroke_color),
@@ -1769,6 +1940,61 @@ private fun TransformTabContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        Text(
+            text = stringResource(R.string.studio_transform_presets),
+            color = if (isEnabled) Color.White else Color.Gray,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val presets = listOf(
+                Triple(stringResource(R.string.studio_preset_normal), 0f to 1.0f, 0f to 0f),
+                Triple(stringResource(R.string.studio_preset_slanted), 0f to 1.0f, -0.22f to 0f),
+                Triple(stringResource(R.string.studio_preset_tilt), -8f to 1.05f, 0.14f to -0.08f),
+                Triple(stringResource(R.string.studio_preset_tall), 0f to 1.35f, 0f to 0f)
+            )
+            presets.forEach { (label, rotStretch, skews) ->
+                val isSelected = kotlin.math.abs(config.rotation - rotStretch.first) < 0.5f &&
+                    kotlin.math.abs(config.stretch - rotStretch.second) < 0.02f &&
+                    kotlin.math.abs(config.horizontalSkew - skews.first) < 0.02f &&
+                    kotlin.math.abs(config.verticalSkew - skews.second) < 0.02f &&
+                    kotlin.math.abs(config.bottomSkewH) < 0.02f &&
+                    kotlin.math.abs(config.leftSkew) < 0.02f
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
+                        .clickable(enabled = isEnabled) {
+                            onConfigChanged(
+                                config.copy(
+                                    rotation = rotStretch.first,
+                                    stretch = rotStretch.second,
+                                    horizontalSkew = skews.first,
+                                    verticalSkew = skews.second,
+                                    bottomSkewH = 0f,
+                                    leftSkew = 0f
+                                )
+                            )
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (isSelected) AppColors.AccentGold else AppColors.TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(18.dp))
         DepthSliderRow(
             label = stringResource(R.string.label_rotation),
             valueText = "${config.rotation.roundToInt()}\u00B0",

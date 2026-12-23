@@ -970,6 +970,46 @@ fun DateSettingsTabContent(
                 .alpha(if (dateStyleEnabled) 1f else 0.45f),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            Text(
+                text = stringResource(R.string.studio_date_orientation),
+                color = AppColors.TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val orientations = listOf(
+                    "horizontal" to stringResource(R.string.studio_orient_horizontal),
+                    "vertical_down" to stringResource(R.string.studio_orient_v_down),
+                    "vertical_up" to stringResource(R.string.studio_orient_v_up)
+                )
+                orientations.forEach { (key, label) ->
+                    val isSelected = config.dateOrientation == key
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
+                            .clickable(enabled = dateStyleEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onConfigChanged(config.copy(dateOrientation = key))
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) AppColors.AccentGold else AppColors.TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
