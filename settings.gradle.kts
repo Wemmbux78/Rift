@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "DepthX"
+rootProject.name = "Rift"
 include(":app")

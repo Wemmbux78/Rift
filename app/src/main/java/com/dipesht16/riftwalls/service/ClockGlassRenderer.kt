@@ -226,7 +226,7 @@ object ClockGlassRenderer {
             if (config.shadowEnabled) {
                 basePaint.setShadowLayer(8f * widthScale, 0f, 4f * widthScale, Color.BLACK)
             }
-            if (hasClockGradient) {
+            if (hasClockGradient && !config.hollowClockEnabled) {
                 basePaint.shader = LinearGradient(
                     clockGradEndpoints[0], clockGradEndpoints[1],
                     clockGradEndpoints[2], clockGradEndpoints[3],
@@ -235,11 +235,37 @@ object ClockGlassRenderer {
                     Shader.TileMode.CLAMP
                 )
             }
+            if (config.hollowClockEnabled) {
+                val hollowPaint = Paint(basePaint).apply {
+                    shader = null
+                    style = Paint.Style.STROKE
+                    strokeJoin = Paint.Join.ROUND
+                    strokeCap = Paint.Cap.ROUND
+                    val hollowWidthDp = if (config.strokeEnabled) config.strokeWidth else 2.5f
+                    strokeWidth = hollowWidthDp * widthScale
+                    if (config.strokeEnabled && !config.separateHourMinuteColor) {
+                        color = config.strokeColor
+                    }
+                }
+                drawTimeTextOnCanvas(
+                    canvas = canvas,
+                    timeText = timeText,
+                    x = x,
+                    y = y,
+                    paint = hollowPaint,
+                    config = config,
+                    pass = pass,
+                    useSeparateColors = config.separateHourMinuteColor
+                )
+                canvas.restore()
+                return
+            }
             if (config.edgeStrokeEnabled || config.strokeEnabled) {
                 val strokePaint = Paint(basePaint).apply {
                     shader = null
                     color = if (config.strokeEnabled) config.strokeColor else Color.BLACK
                     style = Paint.Style.STROKE
+                    strokeJoin = Paint.Join.ROUND
                     val strokeDp = (if (config.strokeEnabled) config.strokeWidth else 0f) +
                         (if (config.edgeStrokeEnabled) config.edgeWidth.coerceAtMost(8f) else 0f)
                     strokeWidth = strokeDp * widthScale
@@ -247,7 +273,16 @@ object ClockGlassRenderer {
                 }
                 drawTimeTextOnCanvas(canvas, timeText, x, y, strokePaint, config, pass)
             }
-            drawTimeTextOnCanvas(canvas, timeText, x, y, basePaint, config, pass)
+            drawTimeTextOnCanvas(
+                canvas = canvas,
+                timeText = timeText,
+                x = x,
+                y = y,
+                paint = basePaint,
+                config = config,
+                pass = pass,
+                useSeparateColors = config.separateHourMinuteColor && !hasClockGradient
+            )
             canvas.restore()
             return
         }
@@ -509,7 +544,16 @@ object ClockGlassRenderer {
         val y = if (alignTop) rawY - datePaint.fontMetrics.ascent else rawY
         val dateFm = datePaint.fontMetrics
         val dateCenterY = y + (dateFm.ascent + dateFm.descent) / 2f
-        val identityMatrix = Matrix()
+        val dateAngle = when (config.dateOrientation) {
+            "vertical_down" -> 90f
+            "vertical_up" -> -90f
+            else -> 0f
+        }
+        val dateMatrix = Matrix().apply {
+            if (dateAngle != 0f) {
+                postRotate(dateAngle, x, dateCenterY)
+            }
+        }
 
         val widthScale = (canvasWidth / 360f).coerceAtLeast(0.25f)
         val hasDateGradient = config.dateGradientEnabled && config.dateSecondaryColor != null
@@ -537,7 +581,10 @@ object ClockGlassRenderer {
             if (config.dateShadowEnabled) {
                 datePaint.setShadowLayer(4f * widthScale, 0f, 2f * widthScale, Color.argb(138, 0, 0, 0))
             }
+            canvas.save()
+            canvas.concat(dateMatrix)
             canvas.drawText(dateText, x, y, datePaint)
+            canvas.restore()
             return
         }
 
@@ -546,7 +593,10 @@ object ClockGlassRenderer {
                 color = Color.argb(95, 0, 0, 0)
                 setShadowLayer(6f * widthScale, 0f, 3f * widthScale, Color.argb(160, 0, 0, 0))
             }
+            canvas.save()
+            canvas.concat(dateMatrix)
             canvas.drawText(dateText, x, y, shadowPaint)
+            canvas.restore()
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -561,7 +611,7 @@ object ClockGlassRenderer {
                 timeText = dateText,
                 x = x,
                 y = y,
-                transformMatrix = identityMatrix,
+                transformMatrix = dateMatrix,
                 basePaint = datePaint,
                 config = config,
                 backgroundBitmap = backgroundBitmap,
@@ -583,7 +633,7 @@ object ClockGlassRenderer {
                 timeText = dateText,
                 x = x,
                 y = y,
-                transformMatrix = identityMatrix,
+                transformMatrix = dateMatrix,
                 basePaint = datePaint,
                 config = config,
                 backgroundBitmap = backgroundBitmap,
@@ -850,7 +900,8 @@ object ClockGlassRenderer {
         y: Float,
         paint: Paint,
         config: WallpaperConfig,
-        pass: ClockDrawPass
+        pass: ClockDrawPass,
+        useSeparateColors: Boolean = false
     ) {
         if (timeText.isEmpty()) return
         val mode = config.depthMode
@@ -864,6 +915,8 @@ object ClockGlassRenderer {
             ClockDrawPass.BACK_ONLY -> mode != "Minutes Forward"
             ClockDrawPass.FRONT_ONLY -> mode == "Minutes Forward"
         }
+        val savedColor = paint.color
+        val savedAlpha = paint.alpha
 
         // Stacked HH/MM layout: Hour on top, Minute below
         if (config.clockFormat == "HH/MM" && timeText.contains('/')) {
@@ -872,16 +925,26 @@ object ClockGlassRenderer {
             val minPart = parts.getOrElse(1) { "" }
             val lineStep = paint.textSize * config.clockLineSpacing
             if (drawHour && hourPart.isNotEmpty()) {
+                if (useSeparateColors) {
+                    paint.color = config.hourColor
+                    paint.alpha = savedAlpha
+                }
                 canvas.drawText(hourPart, x, y, paint)
             }
             if (drawMin && minPart.isNotEmpty()) {
+                if (useSeparateColors) {
+                    paint.color = config.minuteColor
+                    paint.alpha = savedAlpha
+                }
                 canvas.drawText(minPart, x, y + lineStep, paint)
             }
+            paint.color = savedColor
+            paint.alpha = savedAlpha
             return
         }
 
-        // Full single-line fast path
-        if (drawHour && drawMin) {
+        // Full single-line fast path (only when not splitting colors)
+        if (drawHour && drawMin && !useSeparateColors) {
             canvas.drawText(timeText, x, y, paint)
             return
         }
@@ -908,14 +971,29 @@ object ClockGlassRenderer {
         val prevAlign = paint.textAlign
         paint.textAlign = Paint.Align.LEFT
         if (drawHour && hourPart.isNotEmpty()) {
+            if (useSeparateColors) {
+                paint.color = config.hourColor
+                paint.alpha = savedAlpha
+            }
             canvas.drawText(hourPart, startX, y, paint)
         }
-        if (pass == ClockDrawPass.BACK_ONLY && sepPart.isNotEmpty()) {
+        val drawSep = (pass == ClockDrawPass.ALL || pass == ClockDrawPass.BACK_ONLY)
+        if (drawSep && sepPart.isNotEmpty()) {
+            if (useSeparateColors) {
+                paint.color = savedColor
+                paint.alpha = savedAlpha
+            }
             canvas.drawText(sepPart, startX + hourW, y, paint)
         }
         if (drawMin && minPart.isNotEmpty()) {
+            if (useSeparateColors) {
+                paint.color = config.minuteColor
+                paint.alpha = savedAlpha
+            }
             canvas.drawText(minPart, startX + hourAndSepW, y, paint)
         }
         paint.textAlign = prevAlign
+        paint.color = savedColor
+        paint.alpha = savedAlpha
     }
 }

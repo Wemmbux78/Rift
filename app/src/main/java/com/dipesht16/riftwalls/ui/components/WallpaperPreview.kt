@@ -38,7 +38,11 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -121,12 +125,18 @@ fun WallpaperPreview(
                     translationY = config.photoOffsetY * heightPx * 0.5f
                 }
 
+            val coilTargetWidthPx = if (showFrame) {
+                (widthPx * 2f).roundToInt().coerceAtLeast(100)
+            } else {
+                widthPx.roundToInt().coerceAtLeast(100)
+            }
+
             // Layer 1: Background Image or Placeholder
             if (data.originalImagePath != null && File(data.originalImagePath).exists()) {
-                val bgRequest = remember(data.originalImagePath, widthPx) {
+                val bgRequest = remember(data.originalImagePath, coilTargetWidthPx) {
                     ImageRequest.Builder(context)
                         .data(File(data.originalImagePath))
-                        .size((widthPx * 2f).roundToInt().coerceAtLeast(100))
+                        .size(coilTargetWidthPx)
                         .crossfade(false)
                         .build()
                 }
@@ -183,18 +193,29 @@ fun WallpaperPreview(
                 }
             }
 
-            val bgForClock = remember(data.originalImagePath, config.liquidGlassClockEnabled, widthPx, heightPx) {
-                if (data.originalImagePath != null &&
+            val bgForClock by produceState<Bitmap?>(
+                initialValue = null,
+                key1 = data.originalImagePath,
+                key2 = config.liquidGlassClockEnabled,
+                key3 = widthPx to heightPx
+            ) {
+                value = if (data.originalImagePath != null &&
                     config.liquidGlassClockEnabled &&
                     widthPx > 1f &&
                     heightPx > 1f
                 ) {
-                    BitmapLoader.loadOptimizedBitmap(
-                        data.originalImagePath,
-                        widthPx.roundToInt().coerceAtLeast(1),
-                        heightPx.roundToInt().coerceAtLeast(1)
-                    )
-                } else null
+                    val sampleW = if (showFrame) widthPx.roundToInt() else (widthPx * 0.5f).roundToInt().coerceAtLeast(160)
+                    val sampleH = if (showFrame) heightPx.roundToInt() else (heightPx * 0.5f).roundToInt().coerceAtLeast(320)
+                    withContext(Dispatchers.IO) {
+                        BitmapLoader.loadOptimizedBitmap(
+                            data.originalImagePath,
+                            sampleW,
+                            sampleH
+                        )
+                    }
+                } else {
+                    null
+                }
             }
 
             // Layer 2: Positioned & Transformed Clock (only when background is loaded)
@@ -260,10 +281,10 @@ fun WallpaperPreview(
                 data.foregroundImagePath != null &&
                 File(data.foregroundImagePath).exists()
             ) {
-                val fgRequest = remember(data.foregroundImagePath, widthPx) {
+                val fgRequest = remember(data.foregroundImagePath, coilTargetWidthPx) {
                     ImageRequest.Builder(context)
                         .data(File(data.foregroundImagePath))
-                        .size((widthPx * 2f).roundToInt().coerceAtLeast(100))
+                        .size(coilTargetWidthPx)
                         .crossfade(false)
                         .build()
                 }
@@ -352,6 +373,11 @@ fun WallpaperPreview(
                         FontHelper.getComposeFontFamily(context, config.dateFont)
                     }
 
+                    val dateAngle = when (config.dateOrientation) {
+                        "vertical_down" -> 90f
+                        "vertical_up" -> -90f
+                        else -> 0f
+                    }
                     Text(
                         text = dateText,
                         color = Color(config.dateColor),
@@ -373,6 +399,7 @@ fun WallpaperPreview(
                         modifier = Modifier
                             .fillMaxWidth()
                             .offset { IntOffset(dateOffsetX, dateY) }
+                            .graphicsLayer { rotationZ = dateAngle }
                     )
                 }
             }

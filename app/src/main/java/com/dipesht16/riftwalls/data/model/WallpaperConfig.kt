@@ -32,6 +32,10 @@ data class WallpaperConfig(
     val clockFormat: String = "HH:MM",
     val is24HourFormat: Boolean = false,
     val fontColor: Int = -1, // 0xFFFFFFFF in signed ARGB Int
+    val separateHourMinuteColor: Boolean = false,
+    val hourColor: Int = -1,
+    val minuteColor: Int = -1,
+    val hollowClockEnabled: Boolean = false,
     val fontFamily: String = "Roboto",
     val letterSpacing: Float = 0.0f,
     val clockLineSpacing: Float = 0.90f,
@@ -95,6 +99,7 @@ data class WallpaperConfig(
     val dateGlassShimmerEnabled: Boolean = true,
     val dateFont: String = "Roboto",
     val dateLocale: String = "", // "" = follow app/system locale
+    val dateOrientation: String = "horizontal", // "horizontal" | "vertical_down" | "vertical_up"
     val liveDisplayTarget: String = "both", // "home" | "lock" | "both"
 
     // Custom Text / Second Widget Slot
@@ -124,6 +129,10 @@ data class WallpaperConfig(
             putBoolean("is24HourFormat", is24HourFormat)
             putString("fontFamily", fontFamily)
             putInt("fontColor", fontColor)
+            putBoolean("separateHourMinuteColor", separateHourMinuteColor)
+            putInt("hourColor", hourColor)
+            putInt("minuteColor", minuteColor)
+            putBoolean("hollowClockEnabled", hollowClockEnabled)
             putBoolean("clockGradientEnabled", clockGradientEnabled)
             if (secondaryColor != null) {
                 putInt("secondaryColor", secondaryColor)
@@ -193,6 +202,7 @@ data class WallpaperConfig(
             putBoolean("dateGlassShimmerEnabled", dateGlassShimmerEnabled)
             putString("dateFont", dateFont)
             putString("dateLocale", dateLocale)
+            putString("dateOrientation", dateOrientation)
             putString("liveDisplayTarget", liveDisplayTarget)
             putBoolean("customTextEnabled", customTextEnabled)
             putString("customText", customText)
@@ -238,6 +248,10 @@ data class WallpaperConfig(
                 is24HourFormat = prefs.getBoolean("is24HourFormat", false),
                 fontFamily = prefs.getString("fontFamily", "Roboto") ?: "Roboto",
                 fontColor = prefs.getInt("fontColor", -1),
+                separateHourMinuteColor = prefs.getBoolean("separateHourMinuteColor", false),
+                hourColor = prefs.getInt("hourColor", -1),
+                minuteColor = prefs.getInt("minuteColor", -1),
+                hollowClockEnabled = prefs.getBoolean("hollowClockEnabled", false),
                 secondaryColor = if (prefs.contains("secondaryColor")) prefs.getInt("secondaryColor", -1) else null,
                 clockGradientEnabled = prefs.getBoolean("clockGradientEnabled", false),
                 clockGradientAngle = prefs.getFloat("clockGradientAngle", 90f),
@@ -290,6 +304,7 @@ data class WallpaperConfig(
                 dateGlassShimmerEnabled = prefs.getBoolean("dateGlassShimmerEnabled", true),
                 dateFont = prefs.getString("dateFont", "Roboto") ?: "Roboto",
                 dateLocale = prefs.getString("dateLocale", "") ?: "",
+                dateOrientation = prefs.getString("dateOrientation", "horizontal") ?: "horizontal",
                 liveDisplayTarget = prefs.getString("liveDisplayTarget", "both") ?: "both",
                 customTextEnabled = prefs.getBoolean("customTextEnabled", false),
                 customText = prefs.getString("customText", "") ?: "",
