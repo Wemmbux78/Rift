@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -108,6 +109,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -163,6 +165,7 @@ import com.dipesht16.riftwalls.data.repository.ProjectRepository
 import com.dipesht16.riftwalls.data.repository.RemoteCatalogRepository
 import com.dipesht16.riftwalls.data.repository.RemoteCatalogResponse
 import com.dipesht16.riftwalls.data.repository.RemoteWallpaperItem
+import com.dipesht16.riftwalls.data.service.NetworkHelper
 import com.dipesht16.riftwalls.service.DepthWallpaperService
 import com.dipesht16.riftwalls.ui.components.ApplyWallpaperBottomSheet
 import com.dipesht16.riftwalls.ui.components.AuroraMeshBackground
@@ -272,13 +275,56 @@ fun HomeScreen(
         isLoading = false
     }
 
+    var offlineToastShown by remember { mutableStateOf(false) }
+    val offlineCatalogMsg = stringResource(R.string.offline_catalog_error)
+    val offlineCachedMsg = stringResource(R.string.offline_cached_snackbar)
+    val stillOfflineMsg = stringResource(R.string.offline_still_offline)
+    val offlineDownloadMsg = stringResource(R.string.offline_download_snackbar)
+    val downloadFailedTemplate = stringResource(R.string.msg_download_failed, "%s")
+    val applyFailedTemplate = stringResource(R.string.msg_apply_failed, "%s")
+
     suspend fun loadCatalog(forceRefresh: Boolean = false) {
-        isLoadingCatalog = true
         catalogError = null
+
+        if (!forceRefresh && catalogResponse == null) {
+            val cached = RemoteCatalogRepository.getCachedCatalog(context)
+            if (cached != null) {
+                catalogResponse = cached
+                isLoadingCatalog = false
+            } else {
+                isLoadingCatalog = true
+            }
+        } else {
+            isLoadingCatalog = true
+        }
+
+        if (!NetworkHelper.isOnline(context)) {
+            isLoadingCatalog = false
+            if (catalogResponse == null) {
+                catalogError = offlineCatalogMsg
+            } else if (forceRefresh) {
+                snackbarHostState.showSnackbar(stillOfflineMsg)
+            } else if (!offlineToastShown) {
+                offlineToastShown = true
+                snackbarHostState.showSnackbar(offlineCachedMsg)
+            }
+            return
+        }
+
         try {
             catalogResponse = RemoteCatalogRepository.fetchCatalog(context, forceRefresh = forceRefresh)
         } catch (e: Exception) {
-            catalogError = e.message ?: "Failed to load catalog"
+            if (catalogResponse == null) {
+                catalogError = if (NetworkHelper.isNetworkError(e)) {
+                    offlineCatalogMsg
+                } else {
+                    e.message ?: offlineCatalogMsg
+                }
+            } else if (forceRefresh) {
+                snackbarHostState.showSnackbar(
+                    if (NetworkHelper.isNetworkError(e)) offlineCachedMsg else (e.message ?: offlineCachedMsg)
+                )
+            }
         }
         isLoadingCatalog = false
     }
@@ -314,7 +360,12 @@ fun HomeScreen(
                 )
             } catch (e: Exception) {
                 downloadingPresetName = null
-                snackbarHostState.showSnackbar("Download failed: ${e.message}")
+                val msg = if (!NetworkHelper.isOnline(context) || NetworkHelper.isNetworkError(e)) {
+                    offlineDownloadMsg
+                } else {
+                    String.format(downloadFailedTemplate, e.message ?: "")
+                }
+                snackbarHostState.showSnackbar(msg)
             }
         }
     }
@@ -405,10 +456,24 @@ fun HomeScreen(
                                                 CircularProgressIndicator(color = AppColors.AccentGold)
                                             }
                                         }
+                                        catalogError != null && grouped.isEmpty() -> {
+                                            RemoteGridContent(
+                                                items = emptyList(),
+                                                gridState = collectionGridState,
+                                                isLoading = false,
+                                                error = catalogError,
+                                                baseUrl = baseUrl,
+                                                favoriteIds = favoriteRemoteIds,
+                                                topPadding = topHeaderInset + 8.dp,
+                                                onRetry = { scope.launch { loadCatalog(forceRefresh = true) } },
+                                                onToggleFav = {},
+                                                onClickItem = {}
+                                            )
+                                        }
                                         grouped.isEmpty() -> {
                                             CenteredEmptyText(
-                                                title = "No Collections Yet",
-                                                subtitle = "Collections appear automatically from your catalog categories."
+                                                title = stringResource(R.string.home_empty_collections_title),
+                                                subtitle = stringResource(R.string.home_empty_collections_sub)
                                             )
                                         }
                                         else -> {
@@ -471,7 +536,7 @@ fun HomeScreen(
                                             )
                                         }
                                         Text(
-                                            text = "${collectionItems.size} wallpapers",
+                                            text = stringResource(R.string.home_collection_count, collectionItems.size),
                                             color = AppColors.TextMuted,
                                             fontSize = 12.sp
                                         )
@@ -1433,7 +1498,7 @@ fun HomeScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Apply Wallpaper",
+                            text = stringResource(R.string.action_apply_wallpaper),
                             color = Color.White,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
@@ -1469,7 +1534,9 @@ fun HomeScreen(
                             snackbarHostState.showSnackbar(msg)
                         }
                     }.onFailure { err ->
-                        snackbarHostState.showSnackbar("Unable to apply wallpaper: ${err.message}")
+                        snackbarHostState.showSnackbar(
+                            String.format(applyFailedTemplate, err.message ?: "")
+                        )
                     }
                 }
             },
@@ -1478,12 +1545,13 @@ fun HomeScreen(
     }
 
     deleteTarget?.let { target ->
+        val deletedMsg = stringResource(R.string.msg_project_deleted)
         LiquidGlassAlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete Project", color = AppColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.dialog_delete_project_title), color = AppColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Delete \"${target.name}\"?\nThis cannot be undone.",
+                    stringResource(R.string.dialog_delete_project_msg, target.name),
                     color = AppColors.TextSecondary
                 )
             },
@@ -1495,11 +1563,11 @@ fun HomeScreen(
                         scope.launch {
                             repo.deleteProject(target.id)
                             loadProjects()
-                            snackbarHostState.showSnackbar("Project deleted")
+                            snackbarHostState.showSnackbar(deletedMsg)
                         }
                     }
                 ) {
-                    Text("Delete", color = Color(0xFFFF5252))
+                    Text(stringResource(R.string.action_delete), color = Color(0xFFFF5252))
                 }
             },
             dismissButton = {
@@ -1791,24 +1859,59 @@ private fun RemoteGridContent(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .liquidGlass(shape = CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WifiOff,
+                        contentDescription = null,
+                        tint = AppColors.AccentGold,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = error,
                     color = AppColors.TextSecondary,
-                    fontSize = 13.sp,
+                    fontSize = 13.5.sp,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 Box(
                     modifier = Modifier
                         .liquidGlass(shape = RoundedCornerShape(50), isSelected = true)
                         .clickable(onClick = onRetry)
-                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                        .padding(horizontal = 24.dp, vertical = 10.dp)
                 ) {
-                    Text("Retry", color = AppColors.AccentGold, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = stringResource(R.string.action_retry),
+                        color = AppColors.AccentGold,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
         else -> {
+            val pageSize = 10
+            var visibleCount by remember(items) {
+                mutableIntStateOf(pageSize.coerceAtMost(items.size))
+            }
+            val displayedItems = remember(items, visibleCount) {
+                items.take(visibleCount)
+            }
+            val previewCache = remember { mutableStateMapOf<String, WallpaperData>() }
+            LaunchedEffect(gridState, items.size) {
+                snapshotFlow {
+                    gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                }.collect { lastIdx ->
+                    if (visibleCount < items.size && lastIdx >= (visibleCount - 4).coerceAtLeast(0)) {
+                        visibleCount = (visibleCount + pageSize).coerceAtMost(items.size)
+                    }
+                }
+            }
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(2),
@@ -1817,10 +1920,12 @@ private fun RemoteGridContent(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(items, key = { it.id }) { item ->
+                items(displayedItems, key = { it.id }) { item ->
                     RemoteWallpaperCard(
                         item = item,
                         baseUrl = baseUrl,
+                        cachedData = previewCache[item.id],
+                        onAssetsLoaded = { data -> previewCache[item.id] = data },
                         isFavorite = item.id in favoriteIds,
                         onToggleFavorite = { onToggleFav(item.id) },
                         onClick = { onClickItem(item) }
@@ -2037,28 +2142,32 @@ private fun LiquidGlassHeartButton(
 private fun RemoteWallpaperCard(
     item: RemoteWallpaperItem,
     baseUrl: String,
+    cachedData: WallpaperData?,
+    onAssetsLoaded: (WallpaperData) -> Unit,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
     val screenRatio = remember(context) { getRealScreenAspectRatio(context) }
-    val thumbUrl = remember(item.thumb, baseUrl) { item.resolveUrl(baseUrl, item.thumb) }
     val shape = RoundedCornerShape(18.dp)
     val wpConfig = remember(item.config) { item.config.toWallpaperConfig() }
-    var previewData by remember(item.id, baseUrl) { mutableStateOf<WallpaperData?>(null) }
+    var previewData by remember(item.id, baseUrl) { mutableStateOf(cachedData) }
 
     LaunchedEffect(item.id, baseUrl) {
+        if (previewData != null) return@LaunchedEffect
         val (bgPath, fgPath) = try {
             RemoteCatalogRepository.getOrCachePreviewAssets(context, baseUrl, item)
         } catch (_: Exception) {
             return@LaunchedEffect
         }
-        previewData = WallpaperData(
+        val data = WallpaperData(
             originalImagePath = bgPath,
             sourceImagePath = bgPath,
             foregroundImagePath = fgPath
         )
+        previewData = data
+        onAssetsLoaded(data)
     }
 
     Box(
