@@ -7,7 +7,9 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import com.dipesht16.riftwalls.BuildConfig
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
+import com.dipesht16.riftwalls.data.model.WallpaperData
 import com.dipesht16.riftwalls.data.model.WallpaperProject
+import com.dipesht16.riftwalls.ui.components.renderProjectThumbnail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -113,10 +115,10 @@ object GitHubCatalogPublisher {
                 rel
             }
 
-        // 3. Upload compressed thumbnail
+        // 3. Upload crisp 540x1170 compressed thumbnail
         onStatus("Uploading thumbnail...")
         val thumbRelPath = "wallpapers/$id/thumb.jpg"
-        val thumbBytes = buildThumbnailBytes(project.thumbnailPath, bgFile)
+        val thumbBytes = buildThumbnailBytes(context, project, bgFile)
         putFileToGitHub(
             token = cleanToken,
             repoPath = thumbRelPath,
@@ -232,8 +234,27 @@ object GitHubCatalogPublisher {
         }
     }
 
-    private fun buildThumbnailBytes(thumbnailPath: String?, bgFile: File): ByteArray {
-        val thumbFile = thumbnailPath?.let(::File)?.takeIf { it.exists() } ?: bgFile
+    private fun buildThumbnailBytes(context: Context, project: WallpaperProject, bgFile: File): ByteArray {
+        val data = WallpaperData(
+            originalImagePath = project.originalImagePath,
+            sourceImagePath = project.originalImagePath,
+            foregroundImagePath = project.foregroundImagePath
+        )
+        val rendered = renderProjectThumbnail(
+            context = context,
+            data = data,
+            config = project.config,
+            width = 540,
+            height = 1170
+        )
+        if (rendered != null) {
+            return ByteArrayOutputStream().use { out ->
+                rendered.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                rendered.recycle()
+                out.toByteArray()
+            }
+        }
+        val thumbFile = project.thumbnailPath?.let(::File)?.takeIf { it.exists() } ?: bgFile
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(thumbFile.absolutePath, opts)
         var sample = 1
@@ -244,7 +265,7 @@ object GitHubCatalogPublisher {
         val bmp = BitmapFactory.decodeFile(thumbFile.absolutePath, decodeOpts)
             ?: return thumbFile.readBytes()
         return ByteArrayOutputStream().use { out ->
-            bmp.compress(Bitmap.CompressFormat.JPEG, 86, out)
+            bmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
             bmp.recycle()
             out.toByteArray()
         }
@@ -359,6 +380,10 @@ object GitHubCatalogPublisher {
         clockFormat = clockFormat,
         is24HourFormat = is24HourFormat,
         fontColor = fontColor,
+        separateHourMinuteColor = separateHourMinuteColor,
+        hourColor = hourColor,
+        minuteColor = minuteColor,
+        hollowClockEnabled = hollowClockEnabled,
         fontFamily = fontFamily,
         letterSpacing = letterSpacing,
         clockLineSpacing = clockLineSpacing,
@@ -409,6 +434,7 @@ object GitHubCatalogPublisher {
         dateGlassShimmerEnabled = dateGlassShimmerEnabled,
         dateFont = dateFont,
         dateLocale = dateLocale,
+        dateOrientation = dateOrientation,
         customTextEnabled = customTextEnabled,
         customText = customText,
         customTextHorizontalPos = customTextHorizontalPos,

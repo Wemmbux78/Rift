@@ -3,7 +3,10 @@ package com.dipesht16.riftwalls.data.repository
 import android.content.Context
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
 import com.dipesht16.riftwalls.data.service.FileManager
+import com.dipesht16.riftwalls.data.service.NetworkHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -46,6 +49,10 @@ data class RemoteWallpaperConfig(
     val clockFormat: String = "HH:MM",
     val is24HourFormat: Boolean = false,
     val fontColor: Int = -1,
+    val separateHourMinuteColor: Boolean = false,
+    val hourColor: Int = -1,
+    val minuteColor: Int = -1,
+    val hollowClockEnabled: Boolean = false,
     val fontFamily: String = "Roboto",
     val letterSpacing: Float = 0.0f,
     val clockLineSpacing: Float = 0.90f,
@@ -96,6 +103,7 @@ data class RemoteWallpaperConfig(
     val dateGlassShimmerEnabled: Boolean = true,
     val dateFont: String = "Roboto",
     val dateLocale: String = "",
+    val dateOrientation: String = "horizontal",
     val customTextEnabled: Boolean = false,
     val customText: String = "",
     val customTextHorizontalPos: Float = 0.50f,
@@ -111,6 +119,10 @@ data class RemoteWallpaperConfig(
         clockFormat = clockFormat,
         is24HourFormat = is24HourFormat,
         fontColor = fontColor,
+        separateHourMinuteColor = separateHourMinuteColor,
+        hourColor = hourColor,
+        minuteColor = minuteColor,
+        hollowClockEnabled = hollowClockEnabled,
         fontFamily = fontFamily,
         letterSpacing = letterSpacing,
         clockLineSpacing = clockLineSpacing,
@@ -161,6 +173,7 @@ data class RemoteWallpaperConfig(
         dateGlassShimmerEnabled = dateGlassShimmerEnabled,
         dateFont = dateFont,
         dateLocale = dateLocale,
+        dateOrientation = dateOrientation,
         customTextEnabled = customTextEnabled,
         customText = customText,
         customTextHorizontalPos = customTextHorizontalPos,
@@ -172,6 +185,8 @@ data class RemoteWallpaperConfig(
 }
 
 object RemoteCatalogRepository {
+    const val CATALOG_CDN_URL =
+        "https://cdn.jsdelivr.net/gh/dipesht16/Depth-Catalog@main/wallpapers.json"
     const val CATALOG_URL =
         "https://raw.githubusercontent.com/dipesht16/Depth-Catalog/main/wallpapers.json"
     private const val CACHE_FILE_NAME = "remote_catalog_cache.json"
@@ -198,24 +213,48 @@ object RemoteCatalogRepository {
         isLenient = true
     }
 
+    suspend fun getCachedCatalog(context: Context): RemoteCatalogResponse? = withContext(Dispatchers.IO) {
+        val cacheFile = File(context.filesDir, CACHE_FILE_NAME)
+        if (!cacheFile.exists() || cacheFile.length() == 0L) return@withContext null
+        try {
+            json.decodeFromString<RemoteCatalogResponse>(cacheFile.readText())
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun fetchCatalog(
         context: Context,
         forceRefresh: Boolean = false
     ): RemoteCatalogResponse = withContext(Dispatchers.IO) {
         val cacheFile = File(context.filesDir, CACHE_FILE_NAME)
-        val urlStr = if (forceRefresh) {
-            "$CATALOG_URL?t=${System.currentTimeMillis()}"
-        } else {
-            CATALOG_URL
+        if (!NetworkHelper.isOnline(context)) {
+            if (!forceRefresh && cacheFile.exists() && cacheFile.length() > 0L) {
+                return@withContext json.decodeFromString<RemoteCatalogResponse>(cacheFile.readText())
+            }
+            throw IllegalStateException("No internet connection.")
         }
 
-        val rawJson = try {
-            downloadText(urlStr)?.also { downloaded ->
-                cacheFile.writeText(downloaded)
+        val urls = if (forceRefresh) {
+            listOf("$CATALOG_URL?t=${System.currentTimeMillis()}")
+        } else {
+            listOf(CATALOG_CDN_URL, CATALOG_URL)
+        }
+
+        var downloadedJson: String? = null
+        for (urlStr in urls) {
+            downloadedJson = try {
+                downloadText(urlStr)
+            } catch (_: Exception) {
+                null
             }
-        } catch (_: Exception) {
-            null
-        } ?: if (cacheFile.exists()) {
+            if (!downloadedJson.isNullOrBlank()) {
+                cacheFile.writeText(downloadedJson)
+                break
+            }
+        }
+
+        val rawJson = downloadedJson ?: if (cacheFile.exists()) {
             cacheFile.readText()
         } else {
             throw IllegalStateException("Unable to load wallpaper catalog. Check your internet connection.")
@@ -259,21 +298,30 @@ object RemoteCatalogRepository {
         val bgUrl = item.resolveUrl(baseUrl, item.bg)
         val bgExt = bgUrl.substringAfterLast('.', "jpg").substringBefore('?').take(5).ifBlank { "jpg" }
         val bgFile = File(dir, "${safeId}_bg.$bgExt")
-        if (!bgFile.exists() || bgFile.length() == 0L) {
-            downloadBinary(bgUrl, bgFile)
+
+        val fgRel = item.fg?.takeIf { it.isNotBlank() }
+        val fgUrl = fgRel?.let { item.resolveUrl(baseUrl, it) }
+        val fgFile = fgUrl?.let { url ->
+            val fgExt = url.substringAfterLast('.', "png").substringBefore('?').take(5).ifBlank { "png" }
+            File(dir, "${safeId}_fg.$fgExt")
         }
 
-        val fgPath = item.fg?.takeIf { it.isNotBlank() }?.let { fgRel ->
-            val fgUrl = item.resolveUrl(baseUrl, fgRel)
-            val fgExt = fgUrl.substringAfterLast('.', "png").substringBefore('?').take(5).ifBlank { "png" }
-            val fgFile = File(dir, "${safeId}_fg.$fgExt")
-            if (!fgFile.exists() || fgFile.length() == 0L) {
-                downloadBinary(fgUrl, fgFile)
+        coroutineScope {
+            val bgDeferred = async {
+                if (!bgFile.exists() || bgFile.length() == 0L) {
+                    downloadBinary(bgUrl, bgFile)
+                }
             }
-            fgFile.absolutePath
+            val fgDeferred = async {
+                if (fgUrl != null && fgFile != null && (!fgFile.exists() || fgFile.length() == 0L)) {
+                    downloadBinary(fgUrl, fgFile)
+                }
+            }
+            bgDeferred.await()
+            fgDeferred.await()
         }
 
-        bgFile.absolutePath to fgPath
+        bgFile.absolutePath to fgFile?.absolutePath
     }
 
     private fun downloadText(urlStr: String): String? {
@@ -300,15 +348,24 @@ object RemoteCatalogRepository {
             readTimeout = 20000
             requestMethod = "GET"
         }
+        val tmpFile = File(destFile.parentFile, "${destFile.name}.tmp")
         try {
             if (conn.responseCode !in 200..299) {
                 throw IllegalStateException("HTTP ${conn.responseCode} downloading asset")
             }
             conn.inputStream.use { input ->
-                destFile.outputStream().use { output ->
+                tmpFile.outputStream().use { output ->
                     input.copyTo(output)
                 }
             }
+            if (destFile.exists()) destFile.delete()
+            if (!tmpFile.renameTo(destFile)) {
+                tmpFile.copyTo(destFile, overwrite = true)
+                tmpFile.delete()
+            }
+        } catch (e: Exception) {
+            tmpFile.delete()
+            throw e
         } finally {
             conn.disconnect()
         }
