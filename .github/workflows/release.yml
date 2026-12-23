@@ -113,8 +113,13 @@ jobs:
           fi
           git commit -m "Update version.json for ${TAG}"
           git push origin "$BRANCH" --force
-          gh pr create \
-            --base main \
-            --head "$BRANCH" \
-            --title "Update version.json for ${TAG}" \
-            --body "Automated \`version.json\` update for release ${TAG}." || true
+          EXISTING_PR=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number')
+          if [ -n "$EXISTING_PR" ]; then
+            echo "Pull request #$EXISTING_PR already open for $BRANCH."
+          else
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "Update version.json for ${TAG}" \
+              --body "Automated \`version.json\` update for release ${TAG}."
+          fi
