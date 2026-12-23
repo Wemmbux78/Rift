@@ -57,9 +57,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dipesht16.riftwalls.R
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.dipesht16.riftwalls.data.model.AppSettings
@@ -290,7 +292,7 @@ fun CropScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Screen ${screenW}Ã—${screenH} â€¢ Drag, pinch, or double-tap to zoom",
+                    text = stringResource(R.string.crop_hint, screenW, screenH),
                     color = AppColors.TextSecondary,
                     fontSize = 12.sp
                 )
@@ -316,7 +318,7 @@ fun CropScreen(
                 )
 
                 Text(
-                    text = "Crop Photo",
+                    text = stringResource(R.string.crop_title),
                     color = AppColors.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
@@ -386,7 +388,7 @@ fun CropScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     LiquidGlassLoadingCard(
-                        message = "Cropping & isolating subject...",
+                        message = stringResource(R.string.crop_loading),
                         backdrop = backdrop,
                         useOpticalLens = useOpticalLens
                     )

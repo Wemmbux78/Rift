@@ -93,11 +93,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.data.model.AppSettings
 import com.dipesht16.riftwalls.data.service.FileManager
 import com.dipesht16.riftwalls.ui.components.AuroraMeshBackground
@@ -599,7 +601,10 @@ fun MaskEditorScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Reset ${String.format(java.util.Locale.US, "%.1fx", zoomScale)}",
+                                        text = stringResource(
+                                            R.string.mask_reset_zoom,
+                                            String.format(java.util.Locale.US, "%.1fx", zoomScale)
+                                        ),
                                         color = AppColors.TextPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -625,6 +630,12 @@ fun MaskEditorScreen(
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
                             if (isCircleMode) {
+                                Text(
+                                    text = stringResource(R.string.mask_circle_hint),
+                                    color = AppColors.TextSecondary,
+                                    fontSize = 11.5.sp,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -632,7 +643,7 @@ fun MaskEditorScreen(
                                 ) {
                                     MaskModeButton(
                                         icon = Icons.Rounded.AutoFixHigh,
-                                        label = if (isCircleSmart) "Smart" else "Solid",
+                                        label = stringResource(if (isCircleSmart) R.string.mask_circle_smart else R.string.mask_circle_solid),
                                         isActive = isCircleSmart,
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -641,7 +652,7 @@ fun MaskEditorScreen(
                                     }
                                     MaskModeButton(
                                         icon = Icons.Rounded.Gesture,
-                                        label = "+ Add",
+                                        label = stringResource(R.string.mask_circle_add),
                                         isActive = !isCircleSubtract,
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -650,7 +661,7 @@ fun MaskEditorScreen(
                                     }
                                     MaskModeButton(
                                         icon = Icons.Rounded.CleaningServices,
-                                        label = "- Remove",
+                                        label = stringResource(R.string.mask_circle_remove),
                                         isActive = isCircleSubtract,
                                         modifier = Modifier.weight(1f)
                                     ) {

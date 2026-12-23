@@ -27,12 +27,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.data.repository.AppUpdateInfo
 import com.dipesht16.riftwalls.data.repository.AppUpdater
 import com.dipesht16.riftwalls.ui.theme.AppColors
@@ -48,10 +50,9 @@ fun AppUpdateDialog(
     var isExpanded by remember(info.versionCode) { mutableStateOf(false) }
     var canExpand by remember(info.versionCode) { mutableStateOf(false) }
 
-    val notes = remember(info.changelog) {
-        info.changelog.ifBlank {
-            "A new version is ready to download. Your saved wallpapers and settings will be preserved."
-        }
+    val defaultNotes = stringResource(R.string.update_default_notes)
+    val notes = remember(info.changelog, defaultNotes) {
+        info.changelog.ifBlank { defaultNotes }
     }
 
     val dialogShape = RoundedCornerShape(26.dp)
@@ -92,7 +93,7 @@ fun AppUpdateDialog(
         ) {
             // Header
             Text(
-                text = "Update Available \u2022 v${info.versionName}",
+                text = stringResource(R.string.update_available_title, info.versionName),
                 color = AppColors.TextPrimary,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
@@ -110,7 +111,7 @@ fun AppUpdateDialog(
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
-                    text = "Optimized for $abiLabel \u2022 Keeps all data",
+                    text = stringResource(R.string.update_optimized_for, abiLabel),
                     color = AppColors.TextSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -164,7 +165,7 @@ fun AppUpdateDialog(
                 if (canExpand || isExpanded) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = if (isExpanded) "Show less" else "Show more",
+                        text = stringResource(if (isExpanded) R.string.action_show_less else R.string.action_show_more),
                         color = AppColors.AccentGold,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -209,7 +210,7 @@ fun AppUpdateDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Later",
+                            text = stringResource(R.string.action_later),
                             color = AppColors.TextSecondary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
@@ -243,7 +244,7 @@ fun AppUpdateDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Download Update",
+                        text = stringResource(R.string.update_download_btn),
                         color = AppColors.AccentGold,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
