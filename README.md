@@ -154,6 +154,12 @@ cd Rift
 
 ---
 
+## <a id="contributing"></a>Contributing
+
+Contributions are welcome! All Pull Requests require review and approval from the repository admin (`@dipesht16`) before merging into `main`. Please read the [Contributing Guidelines](CONTRIBUTING.md) before opening a PR.
+
+---
+
 <div align="center">
 
 <h1><a id="license"></a>License</h1>
