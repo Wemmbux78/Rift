@@ -202,7 +202,7 @@ fun DepthSliderRow(
 ) {
     val haptic = LocalHapticFeedback.current
     val titleColor = if (isEnabled) AppColors.TextPrimary else AppColors.TextMuted
-    val valColor = if (isEnabled) AppColors.AccentGold else Color.Gray
+    val valColor = if (isEnabled) AppColors.AccentGold else AppColors.TextMuted
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
