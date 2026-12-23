@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   release:
@@ -69,8 +70,9 @@ jobs:
           files: dist/*.apk
           generate_release_notes: true
 
-      - name: Update version.json on main
+      - name: Create PR to update version.json
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ARM64_SHA: ${{ steps.apks.outputs.arm64_sha }}
           ARMV7_SHA: ${{ steps.apks.outputs.armv7_sha }}
           X86_64_SHA: ${{ steps.apks.outputs.x86_64_sha }}
@@ -80,10 +82,11 @@ jobs:
           VERSION_NAME="${TAG#v}"
           VERSION_CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts | head -n1)
           BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          BRANCH="chore/version-${TAG}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git fetch origin main
-          git checkout -B main origin/main
+          git checkout -B "$BRANCH" origin/main
           python3 - <<PY
           import json
           data = {
@@ -104,5 +107,14 @@ jobs:
               f.write("\n")
           PY
           git add version.json
-          git commit -m "Update version.json for ${TAG}" || true
-          git push origin main
+          if git diff --cached --quiet; then
+            echo "version.json already up to date."
+            exit 0
+          fi
+          git commit -m "Update version.json for ${TAG}"
+          git push origin "$BRANCH" --force
+          gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "Update version.json for ${TAG}" \
+            --body "Automated \`version.json\` update for release ${TAG}." || true
