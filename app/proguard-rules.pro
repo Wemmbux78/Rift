@@ -1,4 +1,7 @@
 # ProGuard rules for Rift
+# Keep R8 shrinking and optimizations active while preserving readable symbol names (no obfuscation)
+-dontobfuscate
+
 -keep class com.dipesht16.riftwalls.data.model.** { *; }
 -keep class com.dipesht16.riftwalls.data.repository.** { *; }
 
