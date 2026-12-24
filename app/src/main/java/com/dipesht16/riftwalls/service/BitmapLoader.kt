@@ -38,25 +38,30 @@ object BitmapLoader {
             options.inJustDecodeBounds = false
             options.inPreferredConfig = Bitmap.Config.ARGB_8888
 
-            val decodedBitmap = BitmapFactory.decodeFile(path, options) ?: return null
+            val decodedBitmap = decodeWithOomFallback(path, options) ?: return null
 
             if (decodedBitmap.width != targetWidth || decodedBitmap.height != targetHeight) {
-                val outBitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(outBitmap)
-                val scale = max(
-                    targetWidth.toFloat() / decodedBitmap.width.toFloat(),
-                    targetHeight.toFloat() / decodedBitmap.height.toFloat()
-                )
-                val dx = (targetWidth - decodedBitmap.width * scale) / 2f
-                val dy = (targetHeight - decodedBitmap.height * scale) / 2f
-                val matrix = Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate(dx, dy)
+                try {
+                    val outBitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(outBitmap)
+                    val scale = max(
+                        targetWidth.toFloat() / decodedBitmap.width.toFloat(),
+                        targetHeight.toFloat() / decodedBitmap.height.toFloat()
+                    )
+                    val dx = (targetWidth - decodedBitmap.width * scale) / 2f
+                    val dy = (targetHeight - decodedBitmap.height * scale) / 2f
+                    val matrix = Matrix().apply {
+                        setScale(scale, scale)
+                        postTranslate(dx, dy)
+                    }
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                    canvas.drawBitmap(decodedBitmap, matrix, paint)
+                    decodedBitmap.recycle()
+                    outBitmap
+                } catch (oom: OutOfMemoryError) {
+                    Log.w(TAG, "OutOfMemoryError scaling bitmap, using decoded bitmap: $path", oom)
+                    decodedBitmap
                 }
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                canvas.drawBitmap(decodedBitmap, matrix, paint)
-                decodedBitmap.recycle()
-                outBitmap
             } else {
                 decodedBitmap
             }
@@ -68,6 +73,19 @@ object BitmapLoader {
             Log.e(TAG, "Error loading bitmap: $path", e)
             null
         }
+    }
+
+    private fun decodeWithOomFallback(path: String, options: BitmapFactory.Options): Bitmap? {
+        repeat(3) { attempt ->
+            try {
+                return BitmapFactory.decodeFile(path, options)
+            } catch (oom: OutOfMemoryError) {
+                Log.w(TAG, "OutOfMemoryError decoding bitmap (attempt ${attempt + 1}): $path", oom)
+                System.gc()
+                options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+            }
+        }
+        return null
     }
 
     private fun calculateInSampleSize(srcWidth: Int, srcHeight: Int, reqWidth: Int, reqHeight: Int): Int {
