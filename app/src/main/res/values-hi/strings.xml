@@ -7,8 +7,9 @@
     <string name="nav_explore">खोजें</string>
     <string name="nav_collection">संग्रह</string>
     <string name="nav_favorites">पसंदीदा</string>
-    <string name="nav_my_wallpapers">मेरे वॉलपेपर</string>
+    <string name="nav_my_wallpapers">स्टूडियो</string>
     <string name="action_create_wallpaper">वॉलपेपर बनाएँ</string>
+    <string name="action_create_short">बनाएँ</string>
     <string name="home_sort">क्रम</string>
     <string name="sort_newest">नया पहले</string>
     <string name="sort_oldest">पुराना पहले</string>
@@ -90,6 +91,13 @@
     <string name="studio_glass_shimmer">ग्लास शिमर</string>
     <string name="studio_glass_shimmer_sub">लिक्विड ग्लास अंकों पर हल्की चमक</string>
     <string name="studio_anim_speed">एनिमेशन गति</string>
+    <string name="studio_unlock_transition">अनलॉक डेप्थ ट्रांज़िशन</string>
+    <string name="studio_unlock_transition_sub">अनलॉक होने पर स्मूथ लेयर सेटल एनिमेशन</string>
+    <string name="studio_parallax">3D डेप्थ पैरालैक्स</string>
+    <string name="studio_parallax_sub">होम पेज स्वाइप करने पर मल्टी-लेयर मूवमेंट</string>
+    <string name="studio_gyro_parallax">जायरो टिल्ट मोशन</string>
+    <string name="studio_gyro_parallax_sub">फ़ोन झुकाने पर हल्का 3D इफ़ेक्ट (थोड़ी अधिक बैटरी)</string>
+    <string name="studio_parallax_strength">पैरालैक्स क्षमता</string>
     <string name="studio_show_date">तारीख़ दिखाएँ</string>
     <string name="studio_date_color">तारीख़ रंग</string>
     <string name="studio_date_format">तारीख़ प्रारूप</string>
@@ -174,7 +182,7 @@
     <string name="apply_home_title">होम स्क्रीन</string>
     <string name="apply_home_sub">डेप्थ घड़ी केवल होम स्क्रीन पर</string>
     <string name="apply_lock_title">लॉक स्क्रीन</string>
-    <string name="apply_lock_sub">डेप्थ घड़ी केवल लॉक स्क्रीन पर</string>
+    <string name="apply_lock_sub">डेप्थ घड़ी केवल लॉक स्क्रीन पर • सेटिंग्स में अलग होम वॉलपेपर सेट करें</string>
     <string name="apply_both_title">होम और लॉक स्क्रीन</string>
     <string name="apply_both_sub">दोनों स्क्रीन पर लाइव डेप्थ घड़ी</string>
 
@@ -319,5 +327,15 @@
     <string name="offline_still_offline">अभी भी ऑफ़लाइन हैं। कनेक्शन जांचकर फिर से प्रयास करें।</string>
     <string name="msg_download_failed">डाउनलोड विफल: %1$s</string>
     <string name="msg_apply_failed">वॉलपेपर लागू नहीं हो सका: %1$s</string>
+    <string name="apply_static_fallback_success">इस डिवाइस पर लाइव वॉलपेपर पिकर उपलब्ध नहीं है — स्टैटिक वॉलपेपर के रूप में लागू किया गया।</string>
+    <string name="adb_permission_granted">ADB अनुमति मिल गई ✓</string>
+    <string name="dialog_dual_lock_title">लॉक स्क्रीन पर दो घड़ियाँ दिख रही हैं?</string>
+    <string name="dialog_dual_lock_msg">यदि आपके फ़ोन की डिफ़ॉल्ट घड़ी डेप्थ घड़ी के ऊपर दिखती है, तो अपने डिवाइस के लिए चरण-दर-चरण समाधान देखने हेतु सेटिंग्स → स्टॉक लॉक घड़ी छिपाएँ खोलें।</string>
+    <string name="dialog_dual_lock_open_guide">फ़िक्स गाइड खोलें</string>
+    <string name="dialog_dual_lock_got_it">समझ गया</string>
+    <string name="settings_instagram">इंस्टाग्राम</string>
+    <string name="settings_email">ईमेल</string>
+    <string name="settings_email_copied">ईमेल क्लिपबोर्ड पर कॉपी हो गया</string>
+    <string name="settings_made_by">Dipesh Tiwari द्वारा निर्मित</string>
     <string name="action_retry">पुनः प्रयास करें</string>
 </resources>

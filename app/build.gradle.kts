@@ -12,8 +12,8 @@ android {
         applicationId = "com.dipesht16.riftwalls"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.1.5"
+        versionCode = 9
+        versionName = "2.1.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -7,8 +7,9 @@
     <string name="nav_explore">Explore</string>
     <string name="nav_collection">Collection</string>
     <string name="nav_favorites">Favorites</string>
-    <string name="nav_my_wallpapers">My Wallpapers</string>
+    <string name="nav_my_wallpapers">Studio</string>
     <string name="action_create_wallpaper">Create Wallpaper</string>
+    <string name="action_create_short">Create</string>
     <string name="home_sort">Sort</string>
     <string name="sort_newest">Newest First</string>
     <string name="sort_oldest">Oldest First</string>
@@ -90,6 +91,13 @@
     <string name="studio_glass_shimmer">Glass Shimmer</string>
     <string name="studio_glass_shimmer_sub">Subtle catchlight sweep across Liquid Glass digits</string>
     <string name="studio_anim_speed">Animation Speed</string>
+    <string name="studio_unlock_transition">Unlock Depth Transition</string>
+    <string name="studio_unlock_transition_sub">Smooth ColorOS-style layer settle on unlock</string>
+    <string name="studio_parallax">3D Depth Parallax</string>
+    <string name="studio_parallax_sub">Multi-plane depth shift when swiping pages</string>
+    <string name="studio_gyro_parallax">Gyro Tilt Motion</string>
+    <string name="studio_gyro_parallax_sub">Subtle 3D tilt response (uses slightly more battery)</string>
+    <string name="studio_parallax_strength">Parallax Strength</string>
     <string name="studio_show_date">Show Date</string>
     <string name="studio_date_color">Date Color</string>
     <string name="studio_date_format">Date Format</string>
@@ -174,7 +182,7 @@
     <string name="apply_home_title">Home Screen</string>
     <string name="apply_home_sub">Live depth clock on Home Screen only</string>
     <string name="apply_lock_title">Lock Screen</string>
-    <string name="apply_lock_sub">Live depth clock on Lock Screen only</string>
+    <string name="apply_lock_sub">Live depth clock on Lock Screen only • Set a separate Home image in Settings</string>
     <string name="apply_both_title">Home &amp; Lock Screen</string>
     <string name="apply_both_sub">Live depth clock on both screens</string>
 
@@ -319,5 +327,15 @@
     <string name="offline_still_offline">Still offline. Check your connection and try again.</string>
     <string name="msg_download_failed">Download failed: %1$s</string>
     <string name="msg_apply_failed">Unable to apply wallpaper: %1$s</string>
+    <string name="apply_static_fallback_success">Live wallpaper picker is unavailable on this device — applied as a static wallpaper.</string>
+    <string name="adb_permission_granted">ADB Permission Granted ✓</string>
+    <string name="dialog_dual_lock_title">Seeing two clocks on Lock Screen?</string>
+    <string name="dialog_dual_lock_msg">If your phone\'s stock clock appears over the depth clock, open Settings → Hide Stock Lock Clock for the step-by-step fix for your device.</string>
+    <string name="dialog_dual_lock_open_guide">Open Fix Guide</string>
+    <string name="dialog_dual_lock_got_it">Got it</string>
+    <string name="settings_instagram">Instagram</string>
+    <string name="settings_email">Email</string>
+    <string name="settings_email_copied">Email copied to clipboard</string>
+    <string name="settings_made_by">Made by Dipesh Tiwari</string>
     <string name="action_retry">Retry</string>
 </resources>

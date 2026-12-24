@@ -7,8 +7,9 @@
     <string name="nav_explore">Explorar</string>
     <string name="nav_collection">Coleção</string>
     <string name="nav_favorites">Favoritos</string>
-    <string name="nav_my_wallpapers">Meus</string>
+    <string name="nav_my_wallpapers">Estúdio</string>
     <string name="action_create_wallpaper">Criar Papel</string>
+    <string name="action_create_short">Criar</string>
     <string name="home_sort">Ordenar</string>
     <string name="sort_newest">Mais recentes</string>
     <string name="sort_oldest">Mais antigos</string>
@@ -90,6 +91,13 @@
     <string name="studio_glass_shimmer">Brilho do Vidro</string>
     <string name="studio_glass_shimmer_sub">Reflexo diagonal sutil nos dígitos de vidro</string>
     <string name="studio_anim_speed">Velocidade</string>
+    <string name="studio_unlock_transition">Transição ao Desbloquear</string>
+    <string name="studio_unlock_transition_sub">Acomodação suave das camadas ao desbloquear</string>
+    <string name="studio_parallax">Paralaxe 3D</string>
+    <string name="studio_parallax_sub">Deslocamento em camadas ao deslizar páginas</string>
+    <string name="studio_gyro_parallax">Inclinação por Giroscópio</string>
+    <string name="studio_gyro_parallax_sub">Resposta sutil em 3D ao inclinar (usa um pouco mais de bateria)</string>
+    <string name="studio_parallax_strength">Intensidade da Paralaxe</string>
     <string name="studio_show_date">Mostrar Data</string>
     <string name="studio_date_color">Cor da Data</string>
     <string name="studio_date_format">Formato da Data</string>
@@ -174,7 +182,7 @@
     <string name="apply_home_title">Tela Inicial</string>
     <string name="apply_home_sub">Relógio somente na tela inicial</string>
     <string name="apply_lock_title">Tela de Bloqueio</string>
-    <string name="apply_lock_sub">Relógio somente na tela de bloqueio</string>
+    <string name="apply_lock_sub">Relógio somente na tela de bloqueio • Defina uma imagem inicial separada nas Configurações</string>
     <string name="apply_both_title">Inicial e Bloqueio</string>
     <string name="apply_both_sub">Relógio de profundidade nas duas telas</string>
 
@@ -319,5 +327,15 @@
     <string name="offline_still_offline">Ainda offline. Verifique sua conexão e tente novamente.</string>
     <string name="msg_download_failed">Falha no download: %1$s</string>
     <string name="msg_apply_failed">Não foi possível aplicar o papel de parede: %1$s</string>
+    <string name="apply_static_fallback_success">O seletor de papel de parede animado não está disponível neste dispositivo — aplicado como papel de parede estático.</string>
+    <string name="adb_permission_granted">Permissão ADB concedida ✓</string>
+    <string name="dialog_dual_lock_title">Vendo dois relógios na Tela de Bloqueio?</string>
+    <string name="dialog_dual_lock_msg">Se o relógio padrão do celular aparecer sobre o relógio de profundidade, abra Configurações → Ocultar relógio padrão para ver o passo a passo do seu aparelho.</string>
+    <string name="dialog_dual_lock_open_guide">Abrir guia</string>
+    <string name="dialog_dual_lock_got_it">Entendi</string>
+    <string name="settings_instagram">Instagram</string>
+    <string name="settings_email">E-mail</string>
+    <string name="settings_email_copied">E-mail copiado para a área de transferência</string>
+    <string name="settings_made_by">Feito por Dipesh Tiwari</string>
     <string name="action_retry">Tentar novamente</string>
 </resources>

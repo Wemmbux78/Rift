@@ -7,8 +7,9 @@
     <string name="nav_explore">Обзор</string>
     <string name="nav_collection">Коллекция</string>
     <string name="nav_favorites">Избранное</string>
-    <string name="nav_my_wallpapers">Мои обои</string>
+    <string name="nav_my_wallpapers">Студия</string>
     <string name="action_create_wallpaper">Создать обои</string>
+    <string name="action_create_short">Создать</string>
     <string name="home_sort">Сортировка</string>
     <string name="sort_newest">Сначала новые</string>
     <string name="sort_oldest">Сначала старые</string>
@@ -90,6 +91,13 @@
     <string name="studio_glass_shimmer">Блик стекла</string>
     <string name="studio_glass_shimmer_sub">Мягкий перелив света по цифрам</string>
     <string name="studio_anim_speed">Скорость</string>
+    <string name="studio_unlock_transition">Плавный переход разблокировки</string>
+    <string name="studio_unlock_transition_sub">Плавное движение слоёв при разблокировке</string>
+    <string name="studio_parallax">3D-параллакс глубины</string>
+    <string name="studio_parallax_sub">Смещение слоёв при перелистывании экранов</string>
+    <string name="studio_gyro_parallax">Наклон по гироскопу</string>
+    <string name="studio_gyro_parallax_sub">Лёгкий 3D-отклик при наклоне (чуть больше расход батареи)</string>
+    <string name="studio_parallax_strength">Сила параллакса</string>
     <string name="studio_show_date">Показывать дату</string>
     <string name="studio_date_color">Цвет даты</string>
     <string name="studio_date_format">Формат даты</string>
@@ -174,7 +182,7 @@
     <string name="apply_home_title">Главный экран</string>
     <string name="apply_home_sub">Часы только на главном экране</string>
     <string name="apply_lock_title">Экран блокировки</string>
-    <string name="apply_lock_sub">Часы только на экране блокировки</string>
+    <string name="apply_lock_sub">Часы только на экране блокировки • Отдельное фото для главного экрана в Настройках</string>
     <string name="apply_both_title">Оба экрана</string>
     <string name="apply_both_sub">Часы глубины на обоих экранах</string>
 
@@ -319,5 +327,15 @@
     <string name="offline_still_offline">Всё ещё нет сети. Проверьте подключение и попробуйте снова.</string>
     <string name="msg_download_failed">Ошибка загрузки: %1$s</string>
     <string name="msg_apply_failed">Не удалось применить обои: %1$s</string>
+    <string name="apply_static_fallback_success">Выбор живых обоев недоступен на этом устройстве — применено как статичные обои.</string>
+    <string name="adb_permission_granted">Разрешение ADB получено ✓</string>
+    <string name="dialog_dual_lock_title">На экране блокировки двое часов?</string>
+    <string name="dialog_dual_lock_msg">Если стандартные часы перекрывают часы глубины, откройте Настройки → Скрыть стандартные часы блокировки, чтобы увидеть пошаговое решение для вашего устройства.</string>
+    <string name="dialog_dual_lock_open_guide">Открыть инструкцию</string>
+    <string name="dialog_dual_lock_got_it">Понятно</string>
+    <string name="settings_instagram">Instagram</string>
+    <string name="settings_email">Эл. почта</string>
+    <string name="settings_email_copied">Почта скопирована в буфер обмена</string>
+    <string name="settings_made_by">Создано Dipesh Tiwari</string>
     <string name="action_retry">Повторить</string>
 </resources>

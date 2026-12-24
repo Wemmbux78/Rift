@@ -7,8 +7,9 @@
     <string name="nav_explore">Explorar</string>
     <string name="nav_collection">Colección</string>
     <string name="nav_favorites">Favoritos</string>
-    <string name="nav_my_wallpapers">Mis Fondos</string>
+    <string name="nav_my_wallpapers">Estudio</string>
     <string name="action_create_wallpaper">Crear Fondo</string>
+    <string name="action_create_short">Crear</string>
     <string name="home_sort">Ordenar</string>
     <string name="sort_newest">Más recientes</string>
     <string name="sort_oldest">Más antiguos</string>
@@ -90,6 +91,13 @@
     <string name="studio_glass_shimmer">Brillo de Cristal</string>
     <string name="studio_glass_shimmer_sub">Destello diagonal sutil sobre el vidrio</string>
     <string name="studio_anim_speed">Velocidad</string>
+    <string name="studio_unlock_transition">Transición al desbloquear</string>
+    <string name="studio_unlock_transition_sub">Asentamiento suave de capas al desbloquear</string>
+    <string name="studio_parallax">Paralaje 3D</string>
+    <string name="studio_parallax_sub">Desplazamiento multicapa al deslizar páginas</string>
+    <string name="studio_gyro_parallax">Inclinación por giroscópio</string>
+    <string name="studio_gyro_parallax_sub">Respuesta 3D sutil al inclinar (usa algo más de batería)</string>
+    <string name="studio_parallax_strength">Intensidad del paralaje</string>
     <string name="studio_show_date">Mostrar Fecha</string>
     <string name="studio_date_color">Color de Fecha</string>
     <string name="studio_date_format">Formato de Fecha</string>
@@ -174,7 +182,7 @@
     <string name="apply_home_title">Pantalla de Inicio</string>
     <string name="apply_home_sub">Reloj solo en la pantalla de inicio</string>
     <string name="apply_lock_title">Pantalla de Bloqueo</string>
-    <string name="apply_lock_sub">Reloj solo en la pantalla de bloqueo</string>
+    <string name="apply_lock_sub">Reloj solo en la pantalla de bloqueo • Elige otra imagen de inicio en Ajustes</string>
     <string name="apply_both_title">Inicio y Bloqueo</string>
     <string name="apply_both_sub">Reloj de profundidad en ambas pantallas</string>
 
@@ -319,5 +327,15 @@
     <string name="offline_still_offline">Sigues sin conexión. Revisa tu red e inténtalo de nuevo.</string>
     <string name="msg_download_failed">Error al descargar: %1$s</string>
     <string name="msg_apply_failed">No se pudo aplicar el fondo: %1$s</string>
+    <string name="apply_static_fallback_success">El selector de fondos animados no está disponible en este dispositivo — aplicado como fondo estático.</string>
+    <string name="adb_permission_granted">Permiso ADB concedido ✓</string>
+    <string name="dialog_dual_lock_title">¿Ves dos relojes en la Pantalla de Bloqueo?</string>
+    <string name="dialog_dual_lock_msg">Si el reloj del sistema aparece sobre el reloj de profundidad, ve a Ajustes → Ocultar reloj del sistema para ver la solución paso a paso para tu dispositivo.</string>
+    <string name="dialog_dual_lock_open_guide">Abrir guía</string>
+    <string name="dialog_dual_lock_got_it">Entendido</string>
+    <string name="settings_instagram">Instagram</string>
+    <string name="settings_email">Correo electrónico</string>
+    <string name="settings_email_copied">Correo copiado al portapapeles</string>
+    <string name="settings_made_by">Hecho por Dipesh Tiwari</string>
     <string name="action_retry">Reintentar</string>
 </resources>

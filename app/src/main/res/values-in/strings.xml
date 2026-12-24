@@ -7,8 +7,9 @@
     <string name="nav_explore">Jelajah</string>
     <string name="nav_collection">Koleksi</string>
     <string name="nav_favorites">Favorit</string>
-    <string name="nav_my_wallpapers">Milik Saya</string>
+    <string name="nav_my_wallpapers">Studio</string>
     <string name="action_create_wallpaper">Buat Wallpaper</string>
+    <string name="action_create_short">Buat</string>
     <string name="home_sort">Urutkan</string>
     <string name="sort_newest">Terbaru</string>
     <string name="sort_oldest">Terlama</string>
@@ -90,6 +91,13 @@
     <string name="studio_glass_shimmer">Kilau Kaca</string>
     <string name="studio_glass_shimmer_sub">Sapuan cahaya halus pada angka Liquid Glass</string>
     <string name="studio_anim_speed">Kecepatan</string>
+    <string name="studio_unlock_transition">Transisi Buka Kunci</string>
+    <string name="studio_unlock_transition_sub">Animasi lapisan halus saat membuka kunci</string>
+    <string name="studio_parallax">Paralaks Kedalaman 3D</string>
+    <string name="studio_parallax_sub">Pergeseran multi-lapisan saat menggeser layar</string>
+    <string name="studio_gyro_parallax">Gerakan Miring Giroskop</string>
+    <string name="studio_gyro_parallax_sub">Respons 3D halus saat dimiringkan (sedikit lebih boros baterai)</string>
+    <string name="studio_parallax_strength">Kekuatan Paralaks</string>
     <string name="studio_show_date">Tampilkan Tanggal</string>
     <string name="studio_date_color">Warna Tanggal</string>
     <string name="studio_date_format">Format Tanggal</string>
@@ -174,7 +182,7 @@
     <string name="apply_home_title">Layar Utama</string>
     <string name="apply_home_sub">Jam hanya di layar utama</string>
     <string name="apply_lock_title">Layar Kunci</string>
-    <string name="apply_lock_sub">Jam hanya di layar kunci</string>
+    <string name="apply_lock_sub">Jam hanya di layar kunci • Atur gambar layar utama terpisah di Pengaturan</string>
     <string name="apply_both_title">Utama &amp; Kunci</string>
     <string name="apply_both_sub">Jam kedalaman di kedua layar</string>
 
@@ -319,5 +327,15 @@
     <string name="offline_still_offline">Masih offline. Periksa koneksi Anda dan coba lagi.</string>
     <string name="msg_download_failed">Gagal mengunduh: %1$s</string>
     <string name="msg_apply_failed">Tidak dapat menerapkan wallpaper: %1$s</string>
+    <string name="apply_static_fallback_success">Pemilih wallpaper hidup tidak tersedia di perangkat ini — diterapkan sebagai wallpaper statis.</string>
+    <string name="adb_permission_granted">Izin ADB Diberikan ✓</string>
+    <string name="dialog_dual_lock_title">Melihat dua jam di Layar Kunci?</string>
+    <string name="dialog_dual_lock_msg">Jika jam bawaan ponsel muncul di atas jam kedalaman, buka Pengaturan → Sembunyikan Jam Kunci Bawaan untuk panduan perbaikan perangkat Anda.</string>
+    <string name="dialog_dual_lock_open_guide">Buka Panduan</string>
+    <string name="dialog_dual_lock_got_it">Mengerti</string>
+    <string name="settings_instagram">Instagram</string>
+    <string name="settings_email">Email</string>
+    <string name="settings_email_copied">Email disalin ke papan klip</string>
+    <string name="settings_made_by">Dibuat oleh Dipesh Tiwari</string>
     <string name="action_retry">Coba lagi</string>
 </resources>

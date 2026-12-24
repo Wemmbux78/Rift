@@ -21,6 +21,20 @@
 
 [**Download**](#download) · [**Why Rift Walls**](#why-rift) · [**Features**](#features) · [**Battery Usage**](#battery) · [**Report an Issue**](#issues) · [**Discussions**](https://github.com/dipesht16/Rift/discussions) · [**Build**](#build)
 
+<br/><br/>
+
+<a id="download"></a>
+
+<a href="https://github.com/dipesht16/Rift/releases" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Download for Android" height="55"/></a>
+&nbsp;
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/dipesht16/Rift" target="_blank" rel="noopener noreferrer"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="55"/></a>
+
+Grab the latest signed APK for your device (`arm64-v8a`, `armeabi-v7a`, `x86_64`, or `universal`) from the [Releases](https://github.com/dipesht16/Rift/releases) page, or track updates automatically with **Obtainium**.
+
+**Pick Any Photo → Auto AI Cutout → Style 3D Glass Clock & Parallax → Apply**
+
+> **Enjoying Rift Walls?** Consider giving the repo a ⭐ **Star** or sharing your lock screen setup in [**GitHub Discussions**](https://github.com/dipesht16/Rift/discussions)!
+
 </div>
 
 ---
@@ -31,17 +45,13 @@ Most wallpaper apps only let you download static images. **Rift Walls is a compl
 
 Don't feel like building from scratch? Open the **Explore** tab to browse curated, ready-to-apply depth wallpapers grouped by category.
 
-<div align="center">
-  <img src="docs/screenshots/banner.png" alt="Rift Walls Showcase Banner" width="100%" />
-</div>
-
 <br/>
 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/01-liquid-glass-depth.png" alt="3D Liquid Glass Depth Clocks" width="240" /><br/><sub><b>3D Liquid Glass Clocks</b></sub></td>
     <td align="center" width="33%"><img src="docs/screenshots/02-studio-builder.png" alt="On-Device Depth Studio" width="240" /><br/><sub><b>Build From Any Photo</b></sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/01-liquid-glass-depth.png" alt="3D Liquid Glass Depth Clocks" width="240" /><br/><sub><b>3D Liquid Glass Clocks</b></sub></td>
     <td align="center" width="33%"><img src="docs/screenshots/03-live-motion.png" alt="Battery-Safe Live Motion" width="240" /><br/><sub><b>Motion With Zero Drain</b></sub></td>
   </tr>
   <tr>
@@ -107,22 +117,6 @@ Rift Walls is **not** a video wallpaper and runs **no background GPS, analytics,
 - **Default (Static) Mode:** Only redraws the clock **once per minute** (ultra-low battery usage) and pauses completely when your screen is off or you're inside another app.
 - **Optional Motion Mode:** When **Animated Gradient** or **Glass Shimmer** is enabled, it caches the frosted glass background, caps redraws to **~12 fps**, pauses when the current screen doesn't match your Home/Lock target, and **automatically pauses in Android Battery Saver**.
 - **Live Battery Impact Badge:** Studio shows your current wallpaper's estimated battery impact right inside **Effects → Live Motion**.
-
----
-
-<div align="center">
-
-<h1><a id="download"></a>Download</h1>
-
-<a href="https://github.com/dipesht16/Rift/releases" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Download for Android" height="55"/></a>
-&nbsp;
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/dipesht16/Rift" target="_blank" rel="noopener noreferrer"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="55"/></a>
-
-Grab the latest signed APK for your device (`arm64-v8a`, `armeabi-v7a`, `x86_64`, or `universal`) from the [Releases](https://github.com/dipesht16/Rift/releases) page, or track updates automatically with **Obtainium**.
-
-> **Enjoying Rift Walls?** Consider giving the repo a ⭐ **Star** or sharing your lock screen setup in [**GitHub Discussions**](https://github.com/dipesht16/Rift/discussions)!
-
-</div>
 
 ---
 
