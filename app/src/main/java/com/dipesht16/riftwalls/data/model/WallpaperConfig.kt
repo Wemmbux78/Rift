@@ -102,6 +102,12 @@ data class WallpaperConfig(
     val dateOrientation: String = "horizontal", // "horizontal" | "vertical_down" | "vertical_up"
     val liveDisplayTarget: String = "both", // "home" | "lock" | "both"
 
+    // Continuous Depth Transition & Parallax (Phase 1)
+    val unlockTransitionEnabled: Boolean = true,
+    val parallaxEnabled: Boolean = false,
+    val gyroParallaxEnabled: Boolean = false,
+    val parallaxStrength: Float = 0.5f,
+
     // Custom Text / Second Widget Slot
     val customTextEnabled: Boolean = false,
     val customText: String = "",
@@ -143,6 +149,10 @@ data class WallpaperConfig(
             putBoolean("animatedGradientEnabled", animatedGradientEnabled)
             putBoolean("glassShimmerEnabled", glassShimmerEnabled)
             putFloat("animationSpeed", animationSpeed)
+            putBoolean("unlockTransitionEnabled", unlockTransitionEnabled)
+            putBoolean("parallaxEnabled", parallaxEnabled)
+            putBoolean("gyroParallaxEnabled", gyroParallaxEnabled)
+            putFloat("parallaxStrength", parallaxStrength)
             putFloat("photoScale", photoScale)
             putFloat("photoOffsetX", photoOffsetX)
             putFloat("photoOffsetY", photoOffsetY)
@@ -306,6 +316,10 @@ data class WallpaperConfig(
                 dateLocale = prefs.getString("dateLocale", "") ?: "",
                 dateOrientation = prefs.getString("dateOrientation", "horizontal") ?: "horizontal",
                 liveDisplayTarget = prefs.getString("liveDisplayTarget", "both") ?: "both",
+                unlockTransitionEnabled = prefs.getBoolean("unlockTransitionEnabled", true),
+                parallaxEnabled = prefs.getBoolean("parallaxEnabled", false),
+                gyroParallaxEnabled = prefs.getBoolean("gyroParallaxEnabled", false),
+                parallaxStrength = prefs.getFloat("parallaxStrength", 0.5f),
                 customTextEnabled = prefs.getBoolean("customTextEnabled", false),
                 customText = prefs.getString("customText", "") ?: "",
                 customTextHorizontalPos = prefs.getFloat("customTextHorizontalPos", 0.50f),

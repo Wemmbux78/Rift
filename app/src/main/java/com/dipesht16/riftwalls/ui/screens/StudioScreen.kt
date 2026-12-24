@@ -117,7 +117,9 @@ import com.dipesht16.riftwalls.data.service.SegmentationService
 import com.dipesht16.riftwalls.service.DepthWallpaperService
 import com.dipesht16.riftwalls.ui.components.ApplyWallpaperBottomSheet
 import com.dipesht16.riftwalls.ui.components.DateSettingsTabContent
+import com.dipesht16.riftwalls.ui.components.DualLockClockTipEffect
 import com.dipesht16.riftwalls.ui.components.WallpaperApplier
+import com.dipesht16.riftwalls.ui.components.WallpaperApplyTarget
 import com.dipesht16.riftwalls.ui.components.DateTabContent
 import com.dipesht16.riftwalls.ui.components.DepthSliderRow
 import com.dipesht16.riftwalls.ui.components.FontFamilyPickerSection
@@ -163,7 +165,8 @@ fun StudioScreen(
     onOpenCrop: () -> Unit,
     onOpenMaskEditor: () -> Unit,
     onBack: () -> Unit,
-    onProjectSaved: () -> Unit
+    onProjectSaved: () -> Unit,
+    onOpenClockHideGuide: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -178,6 +181,7 @@ fun StudioScreen(
     var loadingText by remember { mutableStateOf("Loading image...") }
     var showNoSubjectDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var awaitingDualLockTip by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showBatteryOptDialog by remember { mutableStateOf(false) }
     var showApplySheet by remember { mutableStateOf(false) }
@@ -1155,6 +1159,8 @@ fun StudioScreen(
                     result.onSuccess { msg ->
                         if (msg != null) {
                             snackbarHostState.showSnackbar(msg)
+                        } else if (target != WallpaperApplyTarget.LIVE_HOME_ONLY) {
+                            awaitingDualLockTip = true
                         }
                     }.onFailure { err ->
                         snackbarHostState.showSnackbar("Failed to apply: ${err.message}")
@@ -1164,6 +1170,12 @@ fun StudioScreen(
             onDismiss = { showApplySheet = false }
         )
     }
+
+    DualLockClockTipEffect(
+        awaitingTip = awaitingDualLockTip,
+        onAwaitingConsumed = { awaitingDualLockTip = false },
+        onOpenClockHideGuide = onOpenClockHideGuide
+    )
     }
 }
 
@@ -1872,7 +1884,8 @@ private fun EffectsTabContent(
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(6.dp))
-        val isAnimated = config.animatedGradientEnabled || config.glassShimmerEnabled
+        val isAnimated = config.animatedGradientEnabled || config.glassShimmerEnabled ||
+            (config.parallaxEnabled && config.gyroParallaxEnabled)
         val isSeconds = config.clockFormat.contains("SS")
         val (badgeLabel, badgeColor) = when {
             isAnimated -> stringResource(R.string.battery_badge_low_mod) to AppColors.AccentGold
@@ -1921,6 +1934,43 @@ private fun EffectsTabContent(
                 isEnabled = isEnabled,
                 onValueChange = { onConfigChanged(config.copy(animationSpeed = it)) },
                 onReset = { onConfigChanged(config.copy(animationSpeed = 1.0f)) }
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        StudioToggleRow(
+            label = stringResource(R.string.studio_unlock_transition),
+            subtitle = stringResource(R.string.studio_unlock_transition_sub),
+            checked = config.unlockTransitionEnabled,
+            isEnabled = isEnabled,
+            onCheckedChange = { onConfigChanged(config.copy(unlockTransitionEnabled = it)) }
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        StudioToggleRow(
+            label = stringResource(R.string.studio_parallax),
+            subtitle = stringResource(R.string.studio_parallax_sub),
+            checked = config.parallaxEnabled,
+            isEnabled = isEnabled,
+            onCheckedChange = { onConfigChanged(config.copy(parallaxEnabled = it)) }
+        )
+        if (config.parallaxEnabled) {
+            Spacer(modifier = Modifier.height(8.dp))
+            StudioToggleRow(
+                label = stringResource(R.string.studio_gyro_parallax),
+                subtitle = stringResource(R.string.studio_gyro_parallax_sub),
+                checked = config.gyroParallaxEnabled,
+                isEnabled = isEnabled,
+                onCheckedChange = { onConfigChanged(config.copy(gyroParallaxEnabled = it)) }
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            DepthSliderRow(
+                label = stringResource(R.string.studio_parallax_strength),
+                valueText = "${(config.parallaxStrength * 100).toInt()}%",
+                value = config.parallaxStrength,
+                min = 0.2f,
+                max = 1.0f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(parallaxStrength = it)) },
+                onReset = { onConfigChanged(config.copy(parallaxStrength = 0.5f)) }
             )
         }
 
