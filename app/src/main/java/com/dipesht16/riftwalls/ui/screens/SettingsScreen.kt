@@ -1,6 +1,9 @@
 package com.dipesht16.riftwalls.ui.screens
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.GridOn
@@ -364,9 +368,9 @@ fun SettingsScreen(
                                 subtitle = stringResource(R.string.settings_report_bug_sub),
                                 showChevron = true,
                                 onClick = {
-                                    val device = Uri.encode("${Build.MANUFACTURER} ${Build.MODEL}")
-                                    val androidVer = Uri.encode("Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-                                    val appVer = Uri.encode(BuildConfig.VERSION_NAME)
+                                    val device = "${Build.MANUFACTURER} ${Build.MODEL}"
+                                    val androidVer = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
+                                    val appVer = BuildConfig.VERSION_NAME
                                     val body = Uri.encode("Device: $device\nOS: $androidVer\nApp: Rift v$appVer\n\nDescribe the issue or suggestion:\n")
                                     openUrl("https://github.com/dipesht16/Rift/issues/new?body=$body")
                                 }
@@ -405,6 +409,78 @@ fun SettingsScreen(
                                 isDestructive = true,
                                 onClick = { showResetDialog = true }
                             )
+                        }
+
+                        Spacer(modifier = Modifier.height(20.dp))
+
+                        val emailCopiedMsg = stringResource(R.string.settings_email_copied)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Favorite,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFF4D6D),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.settings_made_by),
+                                    color = AppColors.TextSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = "${stringResource(R.string.settings_instagram)}: @dipesh_tiwari_230",
+                                    color = AppColors.AccentGold,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { openUrl("https://www.instagram.com/dipesh_tiwari_230/") }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                                Text(
+                                    text = "•",
+                                    color = AppColors.TextMuted,
+                                    fontSize = 11.5.sp
+                                )
+                                Text(
+                                    text = "fesity6515@gmail.com",
+                                    color = AppColors.AccentGold,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            try {
+                                                val mailIntent = Intent(Intent.ACTION_SENDTO).apply {
+                                                    data = Uri.parse("mailto:fesity6515@gmail.com")
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                                context.startActivity(mailIntent)
+                                            } catch (_: Exception) {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                cm?.setPrimaryClip(ClipData.newPlainText("Email", "fesity6515@gmail.com"))
+                                                scope.launch { snackbarHostState.showSnackbar(emailCopiedMsg) }
+                                            }
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
