@@ -165,6 +165,9 @@ private fun DepthXApp(onThemeChanged: (String) -> Unit) {
                 },
                 onOpenSettings = {
                     navController.navigate(Routes.SETTINGS)
+                },
+                onOpenClockHideGuide = {
+                    navController.navigate(Routes.CLOCK_HIDE_GUIDE)
                 }
             )
         }
@@ -185,6 +188,9 @@ private fun DepthXApp(onThemeChanged: (String) -> Unit) {
                 },
                 onProjectSaved = {
                     homeRefreshSignal++
+                },
+                onOpenClockHideGuide = {
+                    navController.navigate(Routes.CLOCK_HIDE_GUIDE)
                 }
             )
         }

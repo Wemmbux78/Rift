@@ -1,9 +1,17 @@
 package com.dipesht16.riftwalls.ui.components
 
+import android.Manifest
 import android.app.WallpaperManager
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -34,11 +42,16 @@ import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,8 +65,13 @@ import androidx.compose.ui.res.stringResource
 import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
 import com.dipesht16.riftwalls.data.model.WallpaperData
+import com.dipesht16.riftwalls.service.BitmapLoader
+import com.dipesht16.riftwalls.service.ClockGlassRenderer
 import com.dipesht16.riftwalls.service.DepthWallpaperService
 import com.dipesht16.riftwalls.ui.theme.AppColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 enum class WallpaperApplyTarget(val configKey: String) {
     LIVE_HOME_ONLY("home"),
@@ -206,11 +224,7 @@ fun ApplyWallpaperBottomSheet(
             ApplyTargetRow(
                 icon = Icons.Rounded.Lock,
                 title = stringResource(R.string.apply_lock_title),
-                subtitle = when (oemType) {
-                    OemTipType.XIAOMI -> "If MIUI ignores Lock Screen, pick “Set both” in system picker"
-                    OemTipType.SAMSUNG -> "One UI may require “Home and lock screen” in system picker"
-                    null -> stringResource(R.string.apply_lock_sub)
-                },
+                subtitle = stringResource(R.string.apply_lock_sub),
                 onClick = { onSelectTarget(WallpaperApplyTarget.LIVE_LOCK_ONLY) }
             )
             HorizontalDivider(
@@ -412,7 +426,6 @@ private fun ApplyTargetRow(
 }
 
 object WallpaperApplier {
-    @Suppress("RedundantSuspendModifier")
     suspend fun apply(
         context: Context,
         data: WallpaperData,
@@ -434,12 +447,207 @@ object WallpaperApplier {
                 WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
                 ComponentName(context, DepthWallpaperService::class.java)
             )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        try {
+        val launched = tryStartActivity(context, intent) ||
+            tryStartActivity(
+                context,
+                Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+
+        if (launched) {
+            null
+        } else {
+            applyStaticFallback(context, data, updatedConfig, target, existingHomeBg)
+            context.getString(R.string.apply_static_fallback_success)
+        }
+    }
+
+    private fun tryStartActivity(context: Context, intent: Intent): Boolean {
+        return try {
             context.startActivity(intent)
-        } catch (_: Exception) {
-            context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
         }
-        null
+    }
+
+    private suspend fun applyStaticFallback(
+        context: Context,
+        data: WallpaperData,
+        config: WallpaperConfig,
+        target: WallpaperApplyTarget,
+        existingHomeBg: String?
+    ) = withContext(Dispatchers.IO) {
+        val metrics = context.resources.displayMetrics
+        val width = metrics.widthPixels.coerceAtLeast(1080)
+        val height = metrics.heightPixels.coerceAtLeast(1920)
+        val sourcePath = if (target == WallpaperApplyTarget.LIVE_HOME_ONLY &&
+            !existingHomeBg.isNullOrEmpty() &&
+            File(existingHomeBg).exists()
+        ) {
+            existingHomeBg
+        } else {
+            data.originalImagePath
+        }
+        val bgBitmap = BitmapLoader.loadOptimizedBitmap(sourcePath, width, height)
+            ?: throw IllegalStateException("No wallpaper image available to apply.")
+        val fgBitmap = if (config.depthEnabled && !data.foregroundImagePath.isNullOrEmpty()) {
+            BitmapLoader.loadOptimizedBitmap(data.foregroundImagePath, width, height)
+        } else {
+            null
+        }
+        val outBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(outBitmap)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val destRect = Rect(0, 0, width, height)
+            val scale = config.photoScale.coerceIn(1f, 3f)
+            val ox = config.photoOffsetX
+            val oy = config.photoOffsetY
+
+            canvas.save()
+            canvas.translate(ox * width * 0.5f, oy * height * 0.5f)
+            canvas.scale(scale, scale, width / 2f, height / 2f)
+            canvas.drawBitmap(bgBitmap, null, destRect, paint)
+            canvas.restore()
+
+            if (config.stickers.any { it.layer == "behind_subject" }) {
+                ClockGlassRenderer.drawStickersLayer(
+                    canvas, width, height, config.stickers, "behind_subject", ::decodeSticker
+                )
+            }
+            if (fgBitmap != null) {
+                canvas.save()
+                canvas.translate(ox * width * 0.5f, oy * height * 0.5f)
+                canvas.scale(scale, scale, width / 2f, height / 2f)
+                canvas.drawBitmap(fgBitmap, null, destRect, paint)
+                canvas.restore()
+            }
+            if (config.stickers.any { it.layer == "in_front" }) {
+                ClockGlassRenderer.drawStickersLayer(
+                    canvas, width, height, config.stickers, "in_front", ::decodeSticker
+                )
+            }
+
+            val flags = when (target) {
+                WallpaperApplyTarget.LIVE_HOME_ONLY -> WallpaperManager.FLAG_SYSTEM
+                WallpaperApplyTarget.LIVE_LOCK_ONLY -> WallpaperManager.FLAG_LOCK
+                WallpaperApplyTarget.LIVE_BOTH -> WallpaperManager.FLAG_LOCK or WallpaperManager.FLAG_SYSTEM
+            }
+            WallpaperManager.getInstance(context).setBitmap(outBitmap, null, true, flags)
+        } finally {
+            if (!bgBitmap.isRecycled) bgBitmap.recycle()
+            if (fgBitmap != null && !fgBitmap.isRecycled) fgBitmap.recycle()
+            if (!outBitmap.isRecycled) outBitmap.recycle()
+        }
+    }
+
+    private fun decodeSticker(path: String): Bitmap? {
+        val file = File(path)
+        if (!file.exists()) return null
+        return BitmapFactory.decodeFile(path)
+    }
+}
+
+private object DualLockTipHelper {
+    private const val PREFS_NAME = "rift_ui_prefs"
+    private const val KEY_DISMISSED = "dual_lock_tip_dismissed"
+
+    fun shouldShow(context: Context): Boolean {
+        val dismissed = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DISMISSED, false)
+        if (dismissed) return false
+        val hasSecureWrite = context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
+            PackageManager.PERMISSION_GRANTED
+        return !hasSecureWrite
+    }
+
+    fun markDismissed(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DISMISSED, true)
+            .apply()
+    }
+}
+
+@Composable
+fun DualLockClockTipEffect(
+    awaitingTip: Boolean,
+    onAwaitingConsumed: () -> Unit,
+    onOpenClockHideGuide: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var showDialog by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner, awaitingTip) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && awaitingTip) {
+                onAwaitingConsumed()
+                if (DualLockTipHelper.shouldShow(context)) {
+                    showDialog = true
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (showDialog) {
+        LiquidGlassAlertDialog(
+            onDismissRequest = {
+                DualLockTipHelper.markDismissed(context)
+                showDialog = false
+            },
+            title = {
+                Text(
+                    text = stringResource(R.string.dialog_dual_lock_title),
+                    color = AppColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.dialog_dual_lock_msg),
+                    color = AppColors.TextSecondary,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        DualLockTipHelper.markDismissed(context)
+                        showDialog = false
+                        onOpenClockHideGuide()
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.dialog_dual_lock_open_guide),
+                        color = AppColors.AccentGold,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        DualLockTipHelper.markDismissed(context)
+                        showDialog = false
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.dialog_dual_lock_got_it),
+                        color = AppColors.TextSecondary
+                    )
+                }
+            }
+        )
     }
 }
