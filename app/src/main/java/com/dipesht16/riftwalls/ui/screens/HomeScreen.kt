@@ -79,6 +79,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -169,7 +170,9 @@ import com.dipesht16.riftwalls.data.service.NetworkHelper
 import com.dipesht16.riftwalls.service.DepthWallpaperService
 import com.dipesht16.riftwalls.ui.components.ApplyWallpaperBottomSheet
 import com.dipesht16.riftwalls.ui.components.AuroraMeshBackground
+import com.dipesht16.riftwalls.ui.components.DualLockClockTipEffect
 import com.dipesht16.riftwalls.ui.components.WallpaperApplier
+import com.dipesht16.riftwalls.ui.components.WallpaperApplyTarget
 import com.dipesht16.riftwalls.ui.components.FrostedActionButton
 import com.dipesht16.riftwalls.ui.components.LiquidGlassAlertDialog
 import com.dipesht16.riftwalls.ui.components.LiquidGlassIconButton
@@ -202,7 +205,8 @@ fun HomeScreen(
     refreshSignal: Int,
     onOpenStudio: (WallpaperProject?) -> Unit,
     onOpenRemoteWallpaper: (String, String?, WallpaperConfig) -> Unit = { _, _, _ -> },
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenClockHideGuide: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -211,6 +215,7 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val appSettings = remember { AppSettings.load(context) }
     val backdrop = rememberLayerBackdrop()
+    var awaitingDualLockTip by remember { mutableStateOf(false) }
 
     val exploreGridState = rememberLazyGridState()
     val collectionGridState = rememberLazyGridState()
@@ -678,13 +683,47 @@ fun HomeScreen(
                         fontSize = 26.sp,
                         letterSpacing = 0.6.sp
                     )
-                    LiquidGlassIconButton(
-                        icon = Icons.Rounded.Settings,
-                        contentDescription = "Settings",
-                        backdrop = backdrop,
-                        useOpticalLens = useOpticalLens,
-                        onClick = onOpenSettings
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .liquidGlass(
+                                    backdrop = backdrop,
+                                    shape = RoundedCornerShape(50),
+                                    useOpticalLens = useOpticalLens
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onOpenStudio(null)
+                                }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.action_create_wallpaper),
+                                tint = AppColors.AccentGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.action_create_short),
+                                color = AppColors.TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        LiquidGlassIconButton(
+                            icon = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            backdrop = backdrop,
+                            useOpticalLens = useOpticalLens,
+                            onClick = onOpenSettings
+                        )
+                    }
                 }
 
                 // Floating Create Wallpaper CTA above the Nav Bar on My Wallpapers screen
@@ -719,7 +758,7 @@ fun HomeScreen(
                         Triple(0, Icons.Rounded.GridView, navExploreLabel),
                         Triple(1, Icons.Rounded.CollectionsBookmark, navCollectionLabel),
                         Triple(2, Icons.Rounded.Favorite, navFavoritesLabel),
-                        Triple(3, Icons.Rounded.PhotoLibrary, navMyWallpapersLabel)
+                        Triple(3, Icons.Rounded.AutoAwesome, navMyWallpapersLabel)
                     )
                 }
 
@@ -1532,6 +1571,8 @@ fun HomeScreen(
                         loadProjects()
                         if (msg != null) {
                             snackbarHostState.showSnackbar(msg)
+                        } else if (target != WallpaperApplyTarget.LIVE_HOME_ONLY) {
+                            awaitingDualLockTip = true
                         }
                     }.onFailure { err ->
                         snackbarHostState.showSnackbar(
@@ -1543,6 +1584,12 @@ fun HomeScreen(
             onDismiss = { applySheetPayload = null }
         )
     }
+
+    DualLockClockTipEffect(
+        awaitingTip = awaitingDualLockTip,
+        onAwaitingConsumed = { awaitingDualLockTip = false },
+        onOpenClockHideGuide = onOpenClockHideGuide
+    )
 
     deleteTarget?.let { target ->
         val deletedMsg = stringResource(R.string.msg_project_deleted)
