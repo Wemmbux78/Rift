@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -64,14 +65,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.window.Dialog
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -256,24 +261,40 @@ fun LiquidGlassSliderTrack(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val clamped = value.coerceIn(min, max)
     val span = (max - min).takeIf { it > 0f } ?: 1f
     val fraction = ((clamped - min) / span).coerceIn(0f, 1f)
 
     var trackWidthPx by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
+    var lastHapticStep by remember { mutableIntStateOf(-1) }
     val currentValue by rememberUpdatedState(clamped)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val detentSteps = 26
 
-    fun updateFromX(xPx: Float) {
+    fun performTickHaptic() {
+        val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            HapticFeedbackConstants.SEGMENT_TICK
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        view.performHapticFeedback(flag, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+    }
+
+    fun updateFromX(xPx: Float, forceSingleTick: Boolean = false) {
         if (trackWidthPx <= 0f) return
         val newFraction = (xPx / trackWidthPx).coerceIn(0f, 1f)
         val newVal = (min + newFraction * span).coerceIn(min, max)
-        val oldPct = (((currentValue - min) / span) * 100f).roundToInt()
-        val newPct = (newFraction * 100f).roundToInt()
-        if (oldPct != newPct) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val newStep = (newFraction * detentSteps).roundToInt().coerceIn(0, detentSteps)
+        if (forceSingleTick) {
+            performTickHaptic()
+            lastHapticStep = newStep
+        } else if (newStep != lastHapticStep) {
+            if (lastHapticStep != -1) {
+                performTickHaptic()
+            }
+            lastHapticStep = newStep
         }
         currentOnValueChange(newVal)
     }
@@ -288,7 +309,7 @@ fun LiquidGlassSliderTrack(
                 .pointerInput(isEnabled, min, max) {
                     if (!isEnabled) return@pointerInput
                     detectTapGestures { offset ->
-                        updateFromX(offset.x)
+                        updateFromX(offset.x, forceSingleTick = true)
                     }
                 }
                 .pointerInput(isEnabled, min, max) {
@@ -296,10 +317,17 @@ fun LiquidGlassSliderTrack(
                     detectHorizontalDragGestures(
                         onDragStart = { offset ->
                             isDragging = true
+                            lastHapticStep = (((currentValue - min) / span).coerceIn(0f, 1f) * detentSteps).roundToInt()
                             updateFromX(offset.x)
                         },
-                        onDragEnd = { isDragging = false },
-                        onDragCancel = { isDragging = false },
+                        onDragEnd = {
+                            isDragging = false
+                            lastHapticStep = -1
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            lastHapticStep = -1
+                        },
                         onHorizontalDrag = { change, _ ->
                             change.consume()
                             updateFromX(change.position.x)
@@ -332,6 +360,24 @@ fun LiquidGlassSliderTrack(
                     cornerRadius = corner,
                     style = Stroke(width = 1.dp.toPx())
                 )
+
+                // Fine precision dial grooves across the track
+                val grooveInset = h * 0.55f
+                val grooveSpan = (w - grooveInset * 2f).coerceAtLeast(1f)
+                val grooveStroke = 0.85.dp.toPx()
+                for (i in 0..detentSteps) {
+                    val gx = grooveInset + (i.toFloat() / detentSteps) * grooveSpan
+                    val isMajor = i % 4 == 0 || i == detentSteps
+                    val topY = if (isMajor) h * 0.28f else h * 0.35f
+                    val botY = if (isMajor) h * 0.72f else h * 0.65f
+                    drawLine(
+                        color = Color.White.copy(alpha = if (isMajor) 0.17f else 0.09f),
+                        start = Offset(gx, topY),
+                        end = Offset(gx, botY),
+                        strokeWidth = grooveStroke,
+                        cap = StrokeCap.Round
+                    )
+                }
 
                 // Active Liquid Glass inner pill
                 val minPillW = h
@@ -656,7 +702,7 @@ fun DateTabContent(
                 valueText = String.format("%.1f%%", config.dateFontSize * 100f),
                 value = config.dateFontSize,
                 min = 0.01f,
-                max = 0.1f,
+                max = 0.2f,
                 isEnabled = slidersEnabled,
                 onValueChange = { onConfigChanged(config.copy(dateFontSize = it)) }
             )
@@ -666,7 +712,7 @@ fun DateTabContent(
                 valueText = "${(config.dateHorizontalPos * 100f).roundToInt()}%",
                 value = config.dateHorizontalPos,
                 min = 0f,
-                max = 1f,
+                max = 2.0f,
                 isEnabled = slidersEnabled,
                 onValueChange = { onConfigChanged(config.copy(dateHorizontalPos = it)) }
             )
@@ -676,7 +722,7 @@ fun DateTabContent(
                 valueText = "${(config.dateVerticalPos * 100f).roundToInt()}%",
                 value = config.dateVerticalPos,
                 min = 0f,
-                max = 1f,
+                max = 2.0f,
                 isEnabled = slidersEnabled,
                 onValueChange = { onConfigChanged(config.copy(dateVerticalPos = it)) }
             )
@@ -737,7 +783,7 @@ fun DateTabContent(
                 valueText = String.format("%.1f%%", config.customTextSize * 100f),
                 value = config.customTextSize,
                 min = 0.018f,
-                max = 0.09f,
+                max = 0.18f,
                 isEnabled = isEnabled,
                 onValueChange = { onConfigChanged(config.copy(customTextSize = it)) },
                 onReset = { onConfigChanged(config.copy(customTextSize = 0.036f)) }
@@ -747,8 +793,8 @@ fun DateTabContent(
                 label = "Text Position Y",
                 valueText = "${(config.customTextVerticalPos * 100f).roundToInt()}%",
                 value = config.customTextVerticalPos,
-                min = 0.02f,
-                max = 0.94f,
+                min = 0f,
+                max = 2.0f,
                 isEnabled = isEnabled,
                 onValueChange = { onConfigChanged(config.copy(customTextVerticalPos = it)) },
                 onReset = { onConfigChanged(config.copy(customTextVerticalPos = 0.72f)) }
@@ -758,8 +804,8 @@ fun DateTabContent(
                 label = "Text Position X",
                 valueText = "${(config.customTextHorizontalPos * 100f).roundToInt()}%",
                 value = config.customTextHorizontalPos,
-                min = 0.1f,
-                max = 0.9f,
+                min = 0f,
+                max = 2.0f,
                 isEnabled = isEnabled,
                 onValueChange = { onConfigChanged(config.copy(customTextHorizontalPos = it)) },
                 onReset = { onConfigChanged(config.copy(customTextHorizontalPos = 0.50f)) }
@@ -1295,6 +1341,13 @@ fun FontFamilyPickerSection(
                 val fontFamily = remember(activeVariant.id) {
                     FontHelper.getComposeFontFamily(context, activeVariant.id)
                 }
+                val displayPreviewText = remember(activeVariant.id, previewText) {
+                    if (previewText.contains(':') && !FontHelper.hasGlyph(context, activeVariant.id, ':')) {
+                        previewText.replace(":", " ").replace(Regex("\\s+"), " ").trim()
+                    } else {
+                        previewText
+                    }
+                }
                 var fittedFontSize by remember(activeVariant.id, previewFontSizeSp) {
                     mutableFloatStateOf(previewFontSizeSp)
                 }
@@ -1313,7 +1366,7 @@ fun FontFamilyPickerSection(
                         }
                 ) {
                     Text(
-                        text = previewText,
+                        text = displayPreviewText,
                         color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
                         fontSize = fittedFontSize.sp,
                         maxLines = 1,

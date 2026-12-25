@@ -438,7 +438,7 @@ fun StickersTabContent(
                 valueText = "${(selectedSticker.scale * 100f).roundToInt()}%",
                 value = selectedSticker.scale,
                 min = 0.10f,
-                max = 1.50f,
+                max = 2.00f,
                 isEnabled = isEnabled,
                 onValueChange = { v -> updateSelected { it.copy(scale = v) } },
                 onReset = { updateSelected { it.copy(scale = 0.36f) } }
@@ -449,7 +449,7 @@ fun StickersTabContent(
                 valueText = "${(selectedSticker.x * 100f).roundToInt()}%",
                 value = selectedSticker.x,
                 min = 0f,
-                max = 1f,
+                max = 2.0f,
                 isEnabled = isEnabled,
                 onValueChange = { v -> updateSelected { it.copy(x = v) } },
                 onReset = { updateSelected { it.copy(x = 0.50f) } }
@@ -460,7 +460,7 @@ fun StickersTabContent(
                 valueText = "${(selectedSticker.y * 100f).roundToInt()}%",
                 value = selectedSticker.y,
                 min = 0f,
-                max = 1f,
+                max = 2.0f,
                 isEnabled = isEnabled,
                 onValueChange = { v -> updateSelected { it.copy(y = v) } },
                 onReset = { updateSelected { it.copy(y = 0.45f) } }
