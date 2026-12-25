@@ -52,11 +52,23 @@ object AppUpdater {
             val raw = conn.inputStream.bufferedReader().use { it.readText() }
             val info = json.decodeFromString<AppUpdateInfo>(raw)
             if (info.versionCode > currentVersionCode) {
-                val releaseNotes = fetchGithubReleaseNotes(info.versionName)
-                if (!releaseNotes.isNullOrBlank()) {
-                    info.copy(changelog = releaseNotes)
+                val tag = if (info.versionName.startsWith("v", ignoreCase = true)) {
+                    info.versionName
                 } else {
+                    "v${info.versionName}"
+                }
+                val hasInlineChangelog = info.changelog.isNotBlank() &&
+                    !info.changelog.equals("Release $tag", ignoreCase = true) &&
+                    !info.changelog.equals("Release ${info.versionName}", ignoreCase = true)
+                if (hasInlineChangelog) {
                     info
+                } else {
+                    val releaseNotes = fetchGithubReleaseNotes(info.versionName)
+                    if (!releaseNotes.isNullOrBlank()) {
+                        info.copy(changelog = releaseNotes)
+                    } else {
+                        info
+                    }
                 }
             } else {
                 null
