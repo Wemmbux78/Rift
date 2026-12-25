@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="Logo.png" alt="Rift Walls app icon" width="136" />
+<img src="Logo.png" alt="Rift Walls app icon" width="140" />
 
 # Rift Walls
 
