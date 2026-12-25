@@ -3,12 +3,23 @@ package com.dipesht16.riftwalls.ui.components
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.HardwareRenderer
 import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RenderNode
 import android.graphics.Typeface
+import android.hardware.HardwareBuffer
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.ImageReader
+import android.os.Build
 import com.dipesht16.riftwalls.service.BitmapLoader
 import com.dipesht16.riftwalls.service.ClockDrawPass
 import com.dipesht16.riftwalls.service.ClockGlassRenderer
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -16,6 +27,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,9 +50,16 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
@@ -79,6 +98,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.roundToInt
 
 @Composable
@@ -87,7 +108,10 @@ fun WallpaperPreview(
     config: WallpaperConfig,
     modifier: Modifier = Modifier,
     showFrame: Boolean = true,
-    showGrid: Boolean = false
+    showGrid: Boolean = false,
+    wakeReplayToken: Int = 0,
+    previewHomeFraming: Boolean = false,
+    previewTonePreset: String = "auto"
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -102,7 +126,7 @@ fun WallpaperPreview(
             val heightPx = with(density) { maxHeight.toPx() }
 
             val needsAnim = config.animatedGradientEnabled || config.glassShimmerEnabled
-            val animPhase = if (needsAnim) {
+            val baseAnimPhase = if (needsAnim) {
                 val infiniteTransition = rememberInfiniteTransition(label = "clockAnim")
                 val durationMs = (5000f / config.animationSpeed.coerceIn(0.25f, 3f)).roundToInt().coerceAtLeast(1500)
                 infiniteTransition.animateFloat(
@@ -116,17 +140,154 @@ fun WallpaperPreview(
                 ).value
             } else 0f
 
-            val photoTransformModifier = Modifier
+            val parallaxActive = config.parallaxEnabled
+            val gyroPreviewActive = parallaxActive && config.gyroParallaxEnabled && (showFrame || widthPx >= 500f)
+            val (tiltX, tiltY) = rememberGyroParallaxOffset(enabled = gyroPreviewActive)
+            val glintSync = if (gyroPreviewActive && config.liquidGlassClockEnabled && config.glassShimmerEnabled) {
+                tiltX * 0.18f
+            } else 0f
+            val animPhase = ((baseAnimPhase + glintSync) % 1f + 1f) % 1f
+            val strength = if (parallaxActive) config.parallaxStrength.coerceIn(0.2f, 1.0f) else 0f
+            val maxPreviewShiftPx = widthPx * 0.045f * strength
+            val pShiftX = if (gyroPreviewActive) tiltX * maxPreviewShiftPx else 0f
+            val pShiftY = if (gyroPreviewActive) tiltY * maxPreviewShiftPx else 0f
+            val pScalePad = if (gyroPreviewActive) 0.08f * strength else 0f
+
+            val wakeAnim = remember { Animatable(1f) }
+            LaunchedEffect(wakeReplayToken) {
+                if (wakeReplayToken > 0) {
+                    wakeAnim.snapTo(0f)
+                    wakeAnim.animateTo(1f, animationSpec = tween(durationMillis = 420, easing = LinearEasing))
+                }
+            }
+            val wakeT = wakeAnim.value.coerceIn(0f, 1f)
+            val isWakePlaying = wakeReplayToken > 0 && wakeT < 0.999f
+            val invWake = 1f - wakeT
+            val easedWake = 1f - invWake * invWake * invWake
+
+            val wakeBgExtra = if (isWakePlaying) {
+                when (config.wakeWallpaperMotion) {
+                    "zoom_out" -> 0.045f * (1f - easedWake)
+                    "zoom_in" -> 0.036f * easedWake
+                    "drift", "rise" -> 0.045f
+                    else -> 0f
+                }
+            } else 0f
+            val wakeFgExtra = if (isWakePlaying) {
+                when (config.wakeWallpaperMotion) {
+                    "zoom_out" -> 0.065f * (1f - easedWake)
+                    "zoom_in" -> 0.052f * easedWake
+                    "drift", "rise" -> 0.055f
+                    else -> 0f
+                }
+            } else 0f
+
+            val wakeBgShiftX = if (isWakePlaying && config.wakeWallpaperMotion == "drift") {
+                -widthPx * 0.035f * (1f - easedWake)
+            } else 0f
+            val wakeBgShiftY = if (isWakePlaying) {
+                when (config.wakeWallpaperMotion) {
+                    "drift" -> heightPx * 0.015f * (1f - easedWake)
+                    "rise" -> heightPx * 0.025f * (1f - easedWake)
+                    else -> 0f
+                }
+            } else 0f
+            val wakeFgShiftX = if (isWakePlaying && config.wakeWallpaperMotion == "drift") {
+                -widthPx * 0.055f * (1f - easedWake)
+            } else 0f
+            val wakeFgShiftY = if (isWakePlaying) {
+                when (config.wakeWallpaperMotion) {
+                    "drift" -> heightPx * 0.025f * (1f - easedWake)
+                    "rise" -> heightPx * 0.040f * (1f - easedWake)
+                    else -> 0f
+                }
+            } else 0f
+
+            var clockWakeScaleX = 1f
+            var clockWakeScaleY = 1f
+            var clockWakeAlpha = 1f
+            var clockWakeTranslateY = 0f
+            var clockWakeRotateDeg = 0f
+            if (isWakePlaying) {
+                when (config.wakeClockStyle) {
+                    "stretch" -> {
+                        val rem = 1f - easedWake
+                        clockWakeScaleY = 1f + 0.14f * rem
+                        clockWakeScaleX = 1f - 0.05f * rem
+                        clockWakeAlpha = (0.65f + 0.35f * easedWake).coerceIn(0f, 1f)
+                    }
+                    "pop" -> {
+                        val rawPop = 1f - 0.18f * exp(-6.5f * wakeT) * cos(7.5f * wakeT)
+                        clockWakeScaleX = rawPop
+                        clockWakeScaleY = rawPop
+                        clockWakeAlpha = (0.35f + 0.65f * (wakeT * 2.2f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                    }
+                    "rise" -> {
+                        val rem = 1f - easedWake
+                        clockWakeTranslateY = heightPx * 0.038f * rem
+                        val s = 0.95f + 0.05f * easedWake
+                        clockWakeScaleX = s
+                        clockWakeScaleY = s
+                        clockWakeAlpha = (0.25f + 0.75f * easedWake).coerceIn(0f, 1f)
+                    }
+                    "tilt" -> {
+                        val springDecay = exp(-6.0f * wakeT) * cos(7.0f * wakeT)
+                        clockWakeRotateDeg = -3.8f * springDecay
+                        val s = 1f - 0.08f * (1f - easedWake)
+                        clockWakeScaleX = s
+                        clockWakeScaleY = s
+                        clockWakeAlpha = (0.4f + 0.6f * easedWake).coerceIn(0f, 1f)
+                    }
+                    "breathe" -> {
+                        val rem = 1f - easedWake
+                        val s = 1f + 0.12f * rem
+                        clockWakeScaleX = s
+                        clockWakeScaleY = s
+                        clockWakeAlpha = (0.3f + 0.7f * easedWake).coerceIn(0f, 1f)
+                    }
+                }
+            }
+
+            val activePhotoScale = if (previewHomeFraming && config.separateHomeFraming) config.homePhotoScale else config.photoScale
+            val activePhotoOffX = if (previewHomeFraming && config.separateHomeFraming) config.homePhotoOffsetX else config.photoOffsetX
+            val activePhotoOffY = if (previewHomeFraming && config.separateHomeFraming) config.homePhotoOffsetY else config.photoOffsetY
+
+            val bgTransformModifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = config.photoScale.coerceIn(1f, 3f)
-                    scaleY = config.photoScale.coerceIn(1f, 3f)
-                    translationX = config.photoOffsetX * widthPx * 0.5f
-                    translationY = config.photoOffsetY * heightPx * 0.5f
+                    val s = activePhotoScale.coerceIn(1f, 3f) * (1f + pScalePad + wakeBgExtra)
+                    scaleX = s
+                    scaleY = s
+                    translationX = activePhotoOffX * widthPx * 0.5f + pShiftX * 0.4f + wakeBgShiftX
+                    translationY = activePhotoOffY * heightPx * 0.5f + pShiftY * 0.4f + wakeBgShiftY
                 }
 
+            val fgTransformModifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val s = activePhotoScale.coerceIn(1f, 3f) * (1f + pScalePad + wakeFgExtra)
+                    scaleX = s
+                    scaleY = s
+                    translationX = activePhotoOffX * widthPx * 0.5f + pShiftX * 1.0f + wakeFgShiftX
+                    translationY = activePhotoOffY * heightPx * 0.5f + pShiftY * 1.0f + wakeFgShiftY
+                }
+
+            val toneColorFilter = remember(config.timeOfDayToneEnabled, previewTonePreset) {
+                if (config.timeOfDayToneEnabled) {
+                    androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                        androidx.compose.ui.graphics.ColorMatrix(
+                            ClockGlassRenderer.buildTimeOfDayColorMatrix(previewTonePreset)
+                        )
+                    )
+                } else {
+                    null
+                }
+            }
+
             val coilTargetWidthPx = if (showFrame) {
-                (widthPx * 2f).roundToInt().coerceAtLeast(100)
+                (widthPx * 3f).roundToInt().coerceAtLeast(1080)
+            } else if (widthPx >= 500f) {
+                (widthPx * 1.5f).roundToInt().coerceAtLeast(1080)
             } else {
                 widthPx.roundToInt().coerceAtLeast(100)
             }
@@ -145,7 +306,8 @@ fun WallpaperPreview(
                     painter = bgPainter,
                     contentDescription = "Wallpaper background",
                     contentScale = ContentScale.Crop,
-                    modifier = photoTransformModifier
+                    colorFilter = toneColorFilter,
+                    modifier = bgTransformModifier
                 )
                 if (bgPainter.state is AsyncImagePainter.State.Loading) {
                     WallpaperSkeletonBox(
@@ -232,7 +394,22 @@ fun WallpaperPreview(
                 } else {
                     ClockDrawPass.ALL
                 }
-                Canvas(modifier = Modifier.fillMaxSize()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = pShiftX * 0.7f
+                            translationY = pShiftY * 0.7f + clockWakeTranslateY
+                            rotationZ = clockWakeRotateDeg
+                            scaleX = clockWakeScaleX
+                            scaleY = clockWakeScaleY
+                            alpha = clockWakeAlpha
+                            transformOrigin = TransformOrigin(
+                                config.horizontalPos.coerceIn(0f, 1f),
+                                config.verticalPos.coerceIn(0f, 1f)
+                            )
+                        }
+                ) {
                     drawIntoCanvas { canvas ->
                         ClockGlassRenderer.drawClockLayer(
                             canvas = canvas.nativeCanvas,
@@ -261,7 +438,14 @@ fun WallpaperPreview(
                 map
             }
             if (config.stickers.any { it.layer == "behind_subject" }) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = pShiftX * 0.85f
+                            translationY = pShiftY * 0.85f
+                        }
+                ) {
                     drawIntoCanvas { canvas ->
                         ClockGlassRenderer.drawStickersLayer(
                             canvas = canvas.nativeCanvas,
@@ -292,7 +476,8 @@ fun WallpaperPreview(
                     painter = rememberAsyncImagePainter(fgRequest),
                     contentDescription = "Foreground subject",
                     contentScale = ContentScale.Crop,
-                    modifier = photoTransformModifier
+                    colorFilter = toneColorFilter,
+                    modifier = fgTransformModifier
                 )
             }
 
@@ -305,7 +490,22 @@ fun WallpaperPreview(
                     formatPreviewClock(config.clockFormat, config.is24HourFormat)
                 }
                 val densityPx = density.density
-                Canvas(modifier = Modifier.fillMaxSize()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = pShiftX * 0.7f
+                            translationY = pShiftY * 0.7f + clockWakeTranslateY
+                            rotationZ = clockWakeRotateDeg
+                            scaleX = clockWakeScaleX
+                            scaleY = clockWakeScaleY
+                            alpha = clockWakeAlpha
+                            transformOrigin = TransformOrigin(
+                                config.horizontalPos.coerceIn(0f, 1f),
+                                config.verticalPos.coerceIn(0f, 1f)
+                            )
+                        }
+                ) {
                     drawIntoCanvas { canvas ->
                         ClockGlassRenderer.drawClockLayer(
                             canvas = canvas.nativeCanvas,
@@ -325,7 +525,14 @@ fun WallpaperPreview(
 
             // Layer 3c: Custom Stickers (in front of subject & clock)
             if (config.stickers.any { it.layer == "in_front" }) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = pShiftX * 1.2f
+                            translationY = pShiftY * 1.2f
+                        }
+                ) {
                     drawIntoCanvas { canvas ->
                         ClockGlassRenderer.drawStickersLayer(
                             canvas = canvas.nativeCanvas,
@@ -349,7 +556,14 @@ fun WallpaperPreview(
                     val dateTypeface = remember(config.dateFont) {
                         FontHelper.getTypeface(context, config.dateFont)
                     }
-                    Canvas(modifier = Modifier.fillMaxSize()) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationX = pShiftX * 0.7f
+                                translationY = pShiftY * 0.7f
+                            }
+                    ) {
                         drawIntoCanvas { canvas ->
                             ClockGlassRenderer.drawDateLayer(
                                 canvas = canvas.nativeCanvas,
@@ -399,7 +613,11 @@ fun WallpaperPreview(
                         modifier = Modifier
                             .fillMaxWidth()
                             .offset { IntOffset(dateOffsetX, dateY) }
-                            .graphicsLayer { rotationZ = dateAngle }
+                            .graphicsLayer {
+                                rotationZ = dateAngle
+                                translationX = pShiftX * 0.7f
+                                translationY = pShiftY * 0.7f
+                            }
                     )
                 }
             }
@@ -415,7 +633,22 @@ fun WallpaperPreview(
                     FontHelper.getTypeface(context, config.dateFont)
                 }
                 val densityPx = density.density
-                Canvas(modifier = Modifier.fillMaxSize()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = pShiftX * 0.7f
+                            translationY = pShiftY * 0.7f + clockWakeTranslateY
+                            rotationZ = clockWakeRotateDeg
+                            scaleX = clockWakeScaleX
+                            scaleY = clockWakeScaleY
+                            alpha = clockWakeAlpha
+                            transformOrigin = TransformOrigin(
+                                config.horizontalPos.coerceIn(0f, 1f),
+                                config.verticalPos.coerceIn(0f, 1f)
+                            )
+                        }
+                ) {
                     drawIntoCanvas { canvas ->
                         ClockGlassRenderer.drawCustomTextLayer(
                             canvas = canvas.nativeCanvas,
@@ -507,54 +740,29 @@ fun renderProjectThumbnail(
     } else {
         (width.toFloat() / getRealScreenAspectRatio(context)).roundToInt().coerceAtLeast(1)
     }
-    val bitmap = Bitmap.createBitmap(width, resolvedHeight, Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(bitmap)
-    canvas.drawColor(android.graphics.Color.parseColor("#121212"))
 
     val bgPath = data.originalImagePath
-    val bgForClock = if (bgPath != null && File(bgPath).exists()) {
+    val bgForClock: Bitmap? = if (bgPath != null && File(bgPath).exists()) {
         val bg = BitmapFactory.decodeFile(bgPath)
         if (bg != null) {
-            drawCenterCrop(canvas, bg, width, resolvedHeight, config.photoScale, config.photoOffsetX, config.photoOffsetY)
+            val cropped = Bitmap.createBitmap(width, resolvedHeight, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(cropped)
+            c.drawColor(android.graphics.Color.parseColor("#121212"))
+            drawCenterCrop(c, bg, width, resolvedHeight, config.photoScale, config.photoOffsetX, config.photoOffsetY)
             bg.recycle()
-        }
-        bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            cropped
+        } else null
     } else null
 
-    // Clock
-    val density = context.resources.displayMetrics.density
-    val thumbTime = formatPreviewClock(config.clockFormat, config.is24HourFormat)
-    val thumbTypeface = FontHelper.getTypeface(context, config.fontFamily)
-    ClockGlassRenderer.drawClockLayer(
-        canvas = canvas,
-        canvasWidth = width,
-        canvasHeight = resolvedHeight,
-        density = density,
-        timeText = thumbTime,
-        config = config,
-        typeface = thumbTypeface,
-        backgroundBitmap = bgForClock,
-        pass = if (config.depthEnabled && config.depthMode != "Standard") ClockDrawPass.BACK_ONLY else ClockDrawPass.ALL
-    )
-    // Behind-subject stickers
-    val thumbStickerCache = mutableMapOf<String, Bitmap>()
-    fun resolveThumbSticker(path: String): Bitmap? {
-        thumbStickerCache[path]?.let { return it }
-        if (!File(path).exists()) return null
-        return BitmapFactory.decodeFile(path)?.also { thumbStickerCache[path] = it }
-    }
-    ClockGlassRenderer.drawStickersLayer(canvas, width, resolvedHeight, config.stickers, "behind_subject", ::resolveThumbSticker)
-
-    // Foreground
-    val fgPath = data.foregroundImagePath
-    if (config.depthEnabled && fgPath != null && File(fgPath).exists()) {
-        val fg = BitmapFactory.decodeFile(fgPath)
-        if (fg != null) {
-            drawCenterCrop(canvas, fg, width, resolvedHeight, config.photoScale, config.photoOffsetX, config.photoOffsetY)
-            fg.recycle()
+    val drawLayers: (android.graphics.Canvas) -> Unit = { canvas ->
+        canvas.drawColor(android.graphics.Color.parseColor("#121212"))
+        if (bgForClock != null) {
+            canvas.drawBitmap(bgForClock, 0f, 0f, null)
         }
-    }
-    if (config.depthEnabled && config.depthMode != "Standard") {
+
+        val density = context.resources.displayMetrics.density
+        val thumbTime = formatPreviewClock(config.clockFormat, config.is24HourFormat)
+        val thumbTypeface = FontHelper.getTypeface(context, config.fontFamily)
         ClockGlassRenderer.drawClockLayer(
             canvas = canvas,
             canvasWidth = width,
@@ -564,33 +772,122 @@ fun renderProjectThumbnail(
             config = config,
             typeface = thumbTypeface,
             backgroundBitmap = bgForClock,
-            pass = ClockDrawPass.FRONT_ONLY
+            pass = if (config.depthEnabled && config.depthMode != "Standard") ClockDrawPass.BACK_ONLY else ClockDrawPass.ALL
         )
+        val thumbStickerCache = mutableMapOf<String, Bitmap>()
+        fun resolveThumbSticker(path: String): Bitmap? {
+            thumbStickerCache[path]?.let { return it }
+            if (!File(path).exists()) return null
+            return BitmapFactory.decodeFile(path)?.also { thumbStickerCache[path] = it }
+        }
+        ClockGlassRenderer.drawStickersLayer(canvas, width, resolvedHeight, config.stickers, "behind_subject", ::resolveThumbSticker)
+
+        val fgPath = data.foregroundImagePath
+        if (config.depthEnabled && fgPath != null && File(fgPath).exists()) {
+            val fg = BitmapFactory.decodeFile(fgPath)
+            if (fg != null) {
+                drawCenterCrop(canvas, fg, width, resolvedHeight, config.photoScale, config.photoOffsetX, config.photoOffsetY)
+                fg.recycle()
+            }
+        }
+        if (config.depthEnabled && config.depthMode != "Standard") {
+            ClockGlassRenderer.drawClockLayer(
+                canvas = canvas,
+                canvasWidth = width,
+                canvasHeight = resolvedHeight,
+                density = density,
+                timeText = thumbTime,
+                config = config,
+                typeface = thumbTypeface,
+                backgroundBitmap = bgForClock,
+                pass = ClockDrawPass.FRONT_ONLY
+            )
+        }
+
+        ClockGlassRenderer.drawStickersLayer(canvas, width, resolvedHeight, config.stickers, "in_front", ::resolveThumbSticker)
+        thumbStickerCache.values.forEach { if (!it.isRecycled) it.recycle() }
+
+        if (config.showDate) {
+            val dateText = formatPreviewDate(config.dateFormat, config.dateAllCaps, config.dateLocale)
+            val thumbDateTypeface = FontHelper.getTypeface(context, config.dateFont)
+            ClockGlassRenderer.drawDateLayer(
+                canvas = canvas,
+                canvasWidth = width,
+                canvasHeight = resolvedHeight,
+                density = density,
+                dateText = dateText,
+                config = config,
+                backgroundBitmap = bgForClock,
+                alignTop = true,
+                dateTypeface = thumbDateTypeface
+            )
+        }
     }
 
-    // In-front stickers
-    ClockGlassRenderer.drawStickersLayer(canvas, width, resolvedHeight, config.stickers, "in_front", ::resolveThumbSticker)
-    thumbStickerCache.values.forEach { if (!it.isRecycled) it.recycle() }
-
-    // Date
-    if (config.showDate) {
-        val dateText = formatPreviewDate(config.dateFormat, config.dateAllCaps, config.dateLocale)
-        val thumbDateTypeface = FontHelper.getTypeface(context, config.dateFont)
-        ClockGlassRenderer.drawDateLayer(
-            canvas = canvas,
-            canvasWidth = width,
-            canvasHeight = resolvedHeight,
-            density = density,
-            dateText = dateText,
-            config = config,
-            backgroundBitmap = bgForClock,
-            alignTop = true,
-            dateTypeface = thumbDateTypeface
-        )
+    val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && config.liquidGlassClockEnabled) {
+        renderHardwareBitmap(width, resolvedHeight, drawLayers)
+    } else {
+        null
+    } ?: Bitmap.createBitmap(width, resolvedHeight, Bitmap.Config.ARGB_8888).also { bmp ->
+        drawLayers(android.graphics.Canvas(bmp))
     }
+
     bgForClock?.recycle()
+    return result
+}
 
-    return bitmap
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+private fun renderHardwareBitmap(
+    width: Int,
+    height: Int,
+    drawBlock: (android.graphics.Canvas) -> Unit
+): Bitmap? {
+    var imageReader: ImageReader? = null
+    var renderer: HardwareRenderer? = null
+    var node: RenderNode? = null
+    return try {
+        imageReader = ImageReader.newInstance(
+            width,
+            height,
+            PixelFormat.RGBA_8888,
+            1,
+            HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT
+        )
+        renderer = HardwareRenderer()
+        node = RenderNode("ThumbnailRenderer").apply {
+            setPosition(0, 0, width, height)
+            val hwCanvas = beginRecording(width, height)
+            drawBlock(hwCanvas)
+            endRecording()
+        }
+        renderer.setSurface(imageReader.surface)
+        renderer.setContentRoot(node)
+        renderer.createRenderRequest().setWaitForPresent(true).syncAndDraw()
+
+        val image = imageReader.acquireLatestImage() ?: return null
+        try {
+            val plane = image.planes[0]
+            val buffer = plane.buffer
+            val pixelStride = plane.pixelStride
+            val rowStride = plane.rowStride
+            val rowPadding = rowStride - pixelStride * width
+            val bmp = Bitmap.createBitmap(width + rowPadding / pixelStride, height, Bitmap.Config.ARGB_8888)
+            bmp.copyPixelsFromBuffer(buffer)
+            if (rowPadding == 0) {
+                bmp
+            } else {
+                Bitmap.createBitmap(bmp, 0, 0, width, height).also { bmp.recycle() }
+            }
+        } finally {
+            image.close()
+        }
+    } catch (_: Throwable) {
+        null
+    } finally {
+        node?.discardDisplayList()
+        renderer?.destroy()
+        imageReader?.close()
+    }
 }
 
 private fun drawCenterCrop(
@@ -643,4 +940,82 @@ fun getRealScreenAspectRatio(context: Context): Float {
     } catch (_: Exception) {
         9f / 19.5f
     }
+}
+
+@Composable
+private fun rememberGyroParallaxOffset(enabled: Boolean): Pair<Float, Float> {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var tiltX by remember { mutableFloatStateOf(0f) }
+    var tiltY by remember { mutableFloatStateOf(0f) }
+
+    DisposableEffect(enabled, context, lifecycleOwner) {
+        if (!enabled) {
+            tiltX = 0f
+            tiltY = 0f
+            return@DisposableEffect onDispose {}
+        }
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val sensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        if (sensorManager == null || sensor == null) {
+            return@DisposableEffect onDispose {}
+        }
+
+        val rotationMatrix = FloatArray(9)
+        val orientationAngles = FloatArray(3)
+        var basePitch = 0f
+        var baseRoll = 0f
+        var hasBaseline = false
+        var lastUpdateMs = 0L
+
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val now = System.currentTimeMillis()
+                if (now - lastUpdateMs < 24L) return
+                lastUpdateMs = now
+                SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                SensorManager.getOrientation(rotationMatrix, orientationAngles)
+                val pitch = orientationAngles[1]
+                val roll = orientationAngles[2]
+                if (!hasBaseline) {
+                    basePitch = pitch
+                    baseRoll = roll
+                    hasBaseline = true
+                    return
+                }
+                basePitch += (pitch - basePitch) * 0.02f
+                baseRoll += (roll - baseRoll) * 0.02f
+                val maxAngle = 0.35f
+                val targetX = ((roll - baseRoll) / maxAngle).coerceIn(-1f, 1f)
+                val targetY = ((pitch - basePitch) / maxAngle).coerceIn(-1f, 1f)
+                tiltX += (targetX - tiltX) * 0.25f
+                tiltY += (targetY - tiltY) * 0.25f
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+
+        fun register() {
+            hasBaseline = false
+            sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        }
+
+        register()
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> register()
+                Lifecycle.Event.ON_PAUSE -> sensorManager.unregisterListener(listener)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            sensorManager.unregisterListener(listener)
+        }
+    }
+
+    return tiltX to tiltY
 }
