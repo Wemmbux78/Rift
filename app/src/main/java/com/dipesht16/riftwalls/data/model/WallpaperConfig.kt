@@ -111,6 +111,8 @@ data class WallpaperConfig(
     // Screen Wake-Up Animations (Phase 2)
     val wakeClockStyle: String = "stretch", // "off" | "stretch" | "pop" | "rise" | "tilt" | "breathe"
     val wakeWallpaperMotion: String = "zoom_out", // "off" | "zoom_out" | "zoom_in" | "drift" | "rise"
+    val wakeClockDurationMs: Int = 1000,
+    val wakeWallpaperDurationMs: Int = 1000,
 
     // Separate Lock vs Home Framing Sync (Phase 2)
     val separateHomeFraming: Boolean = false,
@@ -168,6 +170,8 @@ data class WallpaperConfig(
             putFloat("parallaxStrength", parallaxStrength)
             putString("wakeClockStyle", wakeClockStyle)
             putString("wakeWallpaperMotion", wakeWallpaperMotion)
+            putInt("wakeClockDurationMs", wakeClockDurationMs)
+            putInt("wakeWallpaperDurationMs", wakeWallpaperDurationMs)
             putFloat("photoScale", photoScale)
             putFloat("photoOffsetX", photoOffsetX)
             putFloat("photoOffsetY", photoOffsetY)
@@ -342,6 +346,8 @@ data class WallpaperConfig(
                 parallaxStrength = prefs.getFloat("parallaxStrength", 0.5f),
                 wakeClockStyle = prefs.getString("wakeClockStyle", "stretch") ?: "stretch",
                 wakeWallpaperMotion = prefs.getString("wakeWallpaperMotion", "zoom_out") ?: "zoom_out",
+                wakeClockDurationMs = prefs.getInt("wakeClockDurationMs", 1000),
+                wakeWallpaperDurationMs = prefs.getInt("wakeWallpaperDurationMs", 1000),
                 separateHomeFraming = prefs.getBoolean("separateHomeFraming", false),
                 homePhotoScale = prefs.getFloat("homePhotoScale", 1.0f),
                 homePhotoOffsetX = prefs.getFloat("homePhotoOffsetX", 0.0f),
