@@ -83,12 +83,27 @@ jobs:
           VERSION_CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts | head -n1)
           BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           BRANCH="chore/version-${TAG}"
+          RELEASE_BODY=$(gh release view "$TAG" --json body -q .body 2>/dev/null || echo "")
+          export RELEASE_BODY
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git fetch origin main
           git checkout -B "$BRANCH" origin/main
           python3 - <<PY
-          import json
+          import json, os, re
+
+          raw_body = os.environ.get("RELEASE_BODY", "").strip()
+          cleaned_lines = []
+          for line in raw_body.splitlines():
+              s = line.strip()
+              s = re.sub(r"^>\s?", "", s)
+              s = re.sub(r"^#{1,6}\s*", "", s)
+              s = re.sub(r"^[-*]\s+", "\u2022 ", s)
+              s = s.replace("**", "").replace("`", "").strip()
+              if s:
+                  cleaned_lines.append(s)
+          changelog = "\n".join(cleaned_lines) if cleaned_lines else "Release ${TAG}"
+
           data = {
               "versionCode": int("${VERSION_CODE}"),
               "versionName": "${VERSION_NAME}",
@@ -99,7 +114,7 @@ jobs:
                   "armeabi-v7a": {"url": "${BASE}/Rift-${TAG}-armeabi-v7a.apk", "sha256": "${ARMV7_SHA}"},
                   "x86_64": {"url": "${BASE}/Rift-${TAG}-x86_64.apk", "sha256": "${X86_64_SHA}"}
               },
-              "changelog": "Release ${TAG}",
+              "changelog": changelog,
               "forceUpdate": False
           }
           with open("version.json", "w") as f:

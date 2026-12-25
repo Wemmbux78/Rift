@@ -1,8 +1,20 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+val debugCatalogToken = (localProps.getProperty("github.catalog.token") ?: "")
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
 
 android {
     namespace = "com.dipesht16.riftwalls"
@@ -12,8 +24,8 @@ android {
         applicationId = "com.dipesht16.riftwalls"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.1.6"
+        versionCode = 10
+        versionName = "2.1.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -31,7 +43,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "DEBUG_CATALOG_TOKEN", "\"$debugCatalogToken\"")
+        }
         release {
+            buildConfigField("String", "DEBUG_CATALOG_TOKEN", "\"\"")
             isMinifyEnabled = true
             val ksFile = file("release.jks")
             if (ksFile.exists()) {
