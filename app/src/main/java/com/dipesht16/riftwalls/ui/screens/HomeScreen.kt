@@ -12,6 +12,11 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -27,6 +32,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -121,6 +127,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -170,6 +178,7 @@ import com.dipesht16.riftwalls.data.service.NetworkHelper
 import com.dipesht16.riftwalls.service.DepthWallpaperService
 import com.dipesht16.riftwalls.ui.components.ApplyWallpaperBottomSheet
 import com.dipesht16.riftwalls.ui.components.AuroraMeshBackground
+import com.dipesht16.riftwalls.ui.components.ChristmasHeaderTitle
 import com.dipesht16.riftwalls.ui.components.DualLockClockTipEffect
 import com.dipesht16.riftwalls.ui.components.WallpaperApplier
 import com.dipesht16.riftwalls.ui.components.WallpaperApplyTarget
@@ -196,6 +205,8 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -272,10 +283,15 @@ fun HomeScreen(
 
     suspend fun loadProjects() {
         val list = repo.getAllProjects()
-        projects = if (sortMode == "name") {
+        val sorted = if (sortMode == "name") {
             list.sortedBy { it.name.lowercase() }
         } else {
             list
+        }
+        projects = if (sorted.any { it.isActive }) {
+            sorted.sortedByDescending { it.isActive }
+        } else {
+            sorted
         }
         isLoading = false
     }
@@ -676,9 +692,8 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     val headerFont = remember { FontFamily(Font(R.font.party_confetti)) }
-                    Text(
+                    ChristmasHeaderTitle(
                         text = "Rift Walls",
-                        color = AppColors.TextPrimary,
                         fontFamily = headerFont,
                         fontSize = 26.sp,
                         letterSpacing = 0.6.sp
@@ -687,15 +702,29 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val createInteraction = remember { MutableInteractionSource() }
+                        val createPressed by createInteraction.collectIsPressedAsState()
+                        val createScale by animateFloatAsState(
+                            targetValue = if (createPressed) 0.95f else 1f,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "createPillScale"
+                        )
                         Row(
                             modifier = Modifier
                                 .height(38.dp)
+                                .graphicsLayer {
+                                    scaleX = createScale
+                                    scaleY = createScale
+                                }
                                 .liquidGlass(
                                     backdrop = backdrop,
                                     shape = RoundedCornerShape(50),
                                     useOpticalLens = useOpticalLens
                                 )
-                                .clickable {
+                                .clickable(
+                                    interactionSource = createInteraction,
+                                    indication = null
+                                ) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onOpenStudio(null)
                                 }
@@ -884,7 +913,7 @@ fun HomeScreen(
                                     backdrop = backdrop,
                                     shape = RoundedCornerShape(50),
                                     useOpticalLens = appSettings.liquidGlassLens,
-                                    surfaceAlpha = 0.24f
+                                    surfaceAlpha = 0.32f
                                 )
                                 .clip(RoundedCornerShape(50))
                                 .pointerInput(navItems.size) {
@@ -928,22 +957,12 @@ fun HomeScreen(
                                             if (useGlassPill) {
                                                 Modifier
                                                     .background(
-                                                        Brush.verticalGradient(
-                                                            listOf(
-                                                                Color.White.copy(alpha = if (AppColors.IsLight) 0.55f else 0.20f),
-                                                                AppColors.CardBg.copy(alpha = if (AppColors.IsLight) 0.45f else 0.38f)
-                                                            )
-                                                        ),
+                                                        Color.White.copy(alpha = if (AppColors.IsLight) 0.45f else 0.14f),
                                                         RoundedCornerShape(50)
                                                     )
                                                     .border(
-                                                        width = 1.dp,
-                                                        brush = Brush.verticalGradient(
-                                                            listOf(
-                                                                Color.White.copy(alpha = if (AppColors.IsLight) 0.85f else 0.42f),
-                                                                Color.White.copy(alpha = 0.10f)
-                                                            )
-                                                        ),
+                                                        width = 0.6.dp,
+                                                        color = Color.White.copy(alpha = if (AppColors.IsLight) 0.65f else 0.12f),
                                                         shape = RoundedCornerShape(50)
                                                     )
                                             } else {
@@ -1764,7 +1783,7 @@ fun HomeScreen(
                             scope.launch {
                                 try {
                                     publishingStatus = "Preparing upload..."
-                                    GitHubCatalogPublisher.publishProject(
+                                    val newItem = GitHubCatalogPublisher.publishProject(
                                         context = context,
                                         token = token,
                                         project = target,
@@ -1772,9 +1791,18 @@ fun HomeScreen(
                                         category = category,
                                         onStatus = { status -> publishingStatus = status }
                                     )
+                                    val current = catalogResponse
+                                    if (current != null) {
+                                        val updated = current.copy(
+                                            wallpapers = listOf(newItem) + current.wallpapers.filterNot { it.id == newItem.id }
+                                        )
+                                        catalogResponse = updated
+                                        RemoteCatalogRepository.saveCatalogCache(context, updated)
+                                    } else {
+                                        loadCatalog(forceRefresh = true)
+                                    }
                                     publishingStatus = null
                                     snackbarHostState.showSnackbar("Published \"$title\" to Depth-Catalog!")
-                                    loadCatalog(forceRefresh = true)
                                 } catch (e: Exception) {
                                     publishingStatus = null
                                     snackbarHostState.showSnackbar("Publish failed: ${e.message}")
@@ -1849,9 +1877,18 @@ fun HomeScreen(
                                         item = target,
                                         onStatus = { status -> publishingStatus = status }
                                     )
+                                    val current = catalogResponse
+                                    if (current != null) {
+                                        val updated = current.copy(
+                                            wallpapers = current.wallpapers.filterNot { it.id == target.id }
+                                        )
+                                        catalogResponse = updated
+                                        RemoteCatalogRepository.saveCatalogCache(context, updated)
+                                    } else {
+                                        loadCatalog(forceRefresh = true)
+                                    }
                                     publishingStatus = null
                                     snackbarHostState.showSnackbar("Removed \"${target.title}\" from Depth-Catalog!")
-                                    loadCatalog(forceRefresh = true)
                                 } catch (e: Exception) {
                                     publishingStatus = null
                                     snackbarHostState.showSnackbar("Delete failed: ${e.message}")
@@ -1995,12 +2032,27 @@ private fun CollectionGroupCard(
         items.firstOrNull()?.let { it.resolveUrl(baseUrl, it.thumb) }
     }
     val shape = RoundedCornerShape(18.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val cardScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "collectionCardScale"
+    )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
             .liquidGlass(shape = shape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
     ) {
         Box(
             modifier = Modifier
@@ -2013,6 +2065,7 @@ private fun CollectionGroupCard(
                     model = ImageRequest.Builder(context).data(coverUrl).crossfade(true).build(),
                     contentDescription = category,
                     contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -2217,13 +2270,29 @@ private fun RemoteWallpaperCard(
         onAssetsLoaded(data)
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val cardScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "remoteCardScale"
+    )
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(screenRatio)
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
             .liquidGlass(shape = shape)
             .clip(shape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
     ) {
         val loaded = previewData
         if (loaded != null) {
