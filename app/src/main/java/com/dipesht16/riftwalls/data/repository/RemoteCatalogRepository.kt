@@ -192,6 +192,7 @@ object RemoteCatalogRepository {
     private const val CACHE_FILE_NAME = "remote_catalog_cache.json"
     private const val PREFS_NAME = "depthx_remote_catalog_prefs"
     private const val KEY_FAVORITE_IDS = "favorite_remote_wallpapers"
+    private const val KEY_CATALOG_ETAG = "catalog_etag"
 
     fun getFavoriteIds(context: Context): Set<String> {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -223,6 +224,18 @@ object RemoteCatalogRepository {
         }
     }
 
+    suspend fun saveCatalogCache(context: Context, response: RemoteCatalogResponse) = withContext(Dispatchers.IO) {
+        val cacheFile = File(context.filesDir, CACHE_FILE_NAME)
+        runCatching {
+            cacheFile.writeText(json.encodeToString(RemoteCatalogResponse.serializer(), response))
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_CATALOG_ETAG)
+                .apply()
+        }
+    }
+
     suspend fun fetchCatalog(
         context: Context,
         forceRefresh: Boolean = false
@@ -235,26 +248,43 @@ object RemoteCatalogRepository {
             throw IllegalStateException("No internet connection.")
         }
 
-        val urls = if (forceRefresh) {
-            listOf("$CATALOG_URL?t=${System.currentTimeMillis()}")
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val hasCache = cacheFile.exists() && cacheFile.length() > 0L
+        val savedEtag = if (!forceRefresh && hasCache) prefs.getString(KEY_CATALOG_ETAG, null) else null
+
+        val rawUrl = if (forceRefresh) {
+            "$CATALOG_URL?t=${System.currentTimeMillis()}"
         } else {
-            listOf(CATALOG_CDN_URL, CATALOG_URL)
+            CATALOG_URL
         }
 
-        var downloadedJson: String? = null
-        for (urlStr in urls) {
+        val rawResult = try {
+            downloadTextWithEtag(rawUrl, savedEtag)
+        } catch (_: Exception) {
+            null
+        }
+
+        if (rawResult?.notModified == true && hasCache) {
+            return@withContext json.decodeFromString<RemoteCatalogResponse>(cacheFile.readText())
+        }
+
+        var downloadedJson = rawResult?.body
+        if (!downloadedJson.isNullOrBlank()) {
+            cacheFile.writeText(downloadedJson)
+            rawResult.etag?.let { prefs.edit().putString(KEY_CATALOG_ETAG, it).apply() }
+        } else {
+            // Fallback to jsDelivr CDN if raw.githubusercontent.com is unreachable
             downloadedJson = try {
-                downloadText(urlStr)
+                downloadTextWithEtag(CATALOG_CDN_URL, null)?.body
             } catch (_: Exception) {
                 null
             }
             if (!downloadedJson.isNullOrBlank()) {
                 cacheFile.writeText(downloadedJson)
-                break
             }
         }
 
-        val rawJson = downloadedJson ?: if (cacheFile.exists()) {
+        val rawJson = downloadedJson ?: if (hasCache) {
             cacheFile.readText()
         } else {
             throw IllegalStateException("Unable to load wallpaper catalog. Check your internet connection.")
@@ -324,18 +354,34 @@ object RemoteCatalogRepository {
         bgFile.absolutePath to fgFile?.absolutePath
     }
 
-    private fun downloadText(urlStr: String): String? {
+    private data class FetchTextResult(
+        val body: String? = null,
+        val etag: String? = null,
+        val notModified: Boolean = false
+    )
+
+    private fun downloadTextWithEtag(urlStr: String, ifNoneMatch: String?): FetchTextResult? {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8000
             readTimeout = 8000
             requestMethod = "GET"
             useCaches = false
+            if (!ifNoneMatch.isNullOrBlank()) {
+                setRequestProperty("If-None-Match", ifNoneMatch)
+            } else {
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("Pragma", "no-cache")
+            }
         }
         return try {
-            if (conn.responseCode in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
-            } else {
-                null
+            when (conn.responseCode) {
+                HttpURLConnection.HTTP_NOT_MODIFIED -> FetchTextResult(notModified = true)
+                in 200..299 -> {
+                    val text = conn.inputStream.bufferedReader().use { it.readText() }
+                    val etag = conn.getHeaderField("ETag")?.trim()
+                    FetchTextResult(body = text, etag = etag)
+                }
+                else -> null
             }
         } finally {
             conn.disconnect()
