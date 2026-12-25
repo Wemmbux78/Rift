@@ -52,12 +52,38 @@ object FileManager {
             BitmapFactory.decodeStream(stream, null, boundsOpts)
         }
 
+        // Check EXIF orientation first; if normal and within safe 4K bounds, copy raw bytes losslessly.
+        val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
+            try {
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } catch (_: Exception) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+        } ?: ExifInterface.ORIENTATION_NORMAL
+
+        val srcW = boundsOpts.outWidth
+        val srcH = boundsOpts.outHeight
+        val isNormalOrientation = orientation == ExifInterface.ORIENTATION_NORMAL ||
+            orientation == ExifInterface.ORIENTATION_UNDEFINED
+        if (isNormalOrientation && srcW in 1..4500 && srcH in 1..8000) {
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                }
+                true
+            } ?: false
+            if (copied && destFile.exists() && destFile.length() > 0L) {
+                return@withContext destFile.absolutePath
+            }
+        }
+
         val reqW = if (maxWidth > 0) maxWidth else 2048
         val reqH = if (maxHeight > 0) maxHeight else 2048
 
         var inSampleSize = 1
-        val srcW = boundsOpts.outWidth
-        val srcH = boundsOpts.outHeight
         if (srcW > reqW || srcH > reqH) {
             val halfW = srcW / 2
             val halfH = srcH / 2
@@ -74,18 +100,6 @@ object FileManager {
         val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
         } ?: throw IllegalStateException("Failed to decode selected image")
-
-        // Fix EXIF rotation if present
-        val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
-            try {
-                ExifInterface(stream).getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL
-                )
-            } catch (_: Exception) {
-                ExifInterface.ORIENTATION_NORMAL
-            }
-        } ?: ExifInterface.ORIENTATION_NORMAL
 
         val rotatedBitmap = applyExifOrientation(rawBitmap, orientation)
         if (rotatedBitmap != rawBitmap) {

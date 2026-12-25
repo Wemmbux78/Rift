@@ -11,10 +11,13 @@ import com.dipesht16.riftwalls.data.model.WallpaperData
 import com.dipesht16.riftwalls.data.model.WallpaperProject
 import com.dipesht16.riftwalls.ui.components.renderProjectThumbnail
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -46,9 +49,10 @@ object GitHubCatalogPublisher {
 
     fun getSavedToken(context: Context): String {
         if (!isAllowed(context)) return ""
-        return context.applicationContext
+        val stored = context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_GITHUB_TOKEN, "") ?: ""
+        return stored.ifBlank { BuildConfig.DEBUG_CATALOG_TOKEN }
     }
 
     fun saveToken(context: Context, token: String) {
@@ -87,48 +91,43 @@ object GitHubCatalogPublisher {
             .ifBlank { "wallpaper" }
         val id = "$slug-${System.currentTimeMillis() / 1000L}"
 
-        // 1. Upload background image
-        onStatus("Uploading background...")
+        // 1. Read original full-resolution background + optional foreground + thumbnail
+        onStatus("Preparing assets...")
         val bgExt = bgFile.extension.lowercase().ifBlank { "jpg" }
+        val bgBytes = bgFile.readBytes()
         val bgRelPath = "wallpapers/$id/bg.$bgExt"
-        putFileToGitHub(
-            token = cleanToken,
-            repoPath = bgRelPath,
-            bytes = bgFile.readBytes(),
-            commitMessage = "Add $cleanTitle background"
-        )
 
-        // 2. Upload foreground depth cutout (if present)
-        val fgRelPath = project.foregroundImagePath
+        val fgFile = project.foregroundImagePath
             ?.let(::File)
             ?.takeIf { it.exists() }
-            ?.let { fgFile ->
-                onStatus("Uploading depth cutout...")
-                val fgExt = fgFile.extension.lowercase().ifBlank { "png" }
-                val rel = "wallpapers/$id/fg.$fgExt"
-                putFileToGitHub(
-                    token = cleanToken,
-                    repoPath = rel,
-                    bytes = fgFile.readBytes(),
-                    commitMessage = "Add $cleanTitle foreground"
-                )
-                rel
-            }
+        val fgRelPath = fgFile?.let {
+            val ext = it.extension.lowercase().ifBlank { "png" }
+            "wallpapers/$id/fg.$ext"
+        }
+        val fgBytes = fgFile?.readBytes()
 
-        // 3. Upload crisp 540x1170 compressed thumbnail
-        onStatus("Uploading thumbnail...")
         val thumbRelPath = "wallpapers/$id/thumb.jpg"
         val thumbBytes = buildThumbnailBytes(context, project, bgFile)
-        putFileToGitHub(
-            token = cleanToken,
-            repoPath = thumbRelPath,
-            bytes = thumbBytes,
-            commitMessage = "Add $cleanTitle thumbnail"
-        )
 
-        // 4. Fetch existing wallpapers.json (or create a fresh catalog)
-        onStatus("Updating wallpapers.json...")
-        val existing = fetchRepoFile(cleanToken, "wallpapers.json")
+        // 2. Upload blobs + fetch catalog & branch head in parallel
+        onStatus("Uploading assets in parallel...")
+        val (bgBlobSha, fgBlobSha, thumbBlobSha, existing, headSha) = coroutineScope {
+            val bgDeferred = async { createGitBlob(cleanToken, bgBytes) }
+            val fgDeferred = async { fgBytes?.let { createGitBlob(cleanToken, it) } }
+            val thumbDeferred = async { createGitBlob(cleanToken, thumbBytes) }
+            val catalogDeferred = async { fetchRepoFile(cleanToken, "wallpapers.json") }
+            val headDeferred = async { getBranchHeadSha(cleanToken) }
+            Tuple5(
+                bgDeferred.await(),
+                fgDeferred.await(),
+                thumbDeferred.await(),
+                catalogDeferred.await(),
+                headDeferred.await()
+            )
+        }
+
+        // 3. Build updated wallpapers.json and commit all files atomically via Git Trees API
+        onStatus("Committing to Depth-Catalog...")
         val currentCatalog = if (existing != null) {
             prettyJson.decodeFromString<RemoteCatalogResponse>(existing.second)
         } else {
@@ -153,15 +152,27 @@ object GitHubCatalogPublisher {
             baseUrl = currentCatalog.baseUrl.ifBlank { BASE_CDN_URL },
             wallpapers = listOf(newItem) + currentCatalog.wallpapers.filterNot { it.id == id }
         )
+        val catalogBytes = prettyJson.encodeToString(RemoteCatalogResponse.serializer(), updatedCatalog)
+            .toByteArray(Charsets.UTF_8)
+        val catalogBlobSha = createGitBlob(cleanToken, catalogBytes)
 
-        putFileToGitHub(
+        val treeEntries = buildList {
+            add(bgRelPath to bgBlobSha)
+            if (fgRelPath != null && fgBlobSha != null) {
+                add(fgRelPath to fgBlobSha)
+            }
+            add(thumbRelPath to thumbBlobSha)
+            add("wallpapers.json" to catalogBlobSha)
+        }
+        val baseTreeSha = getCommitTreeSha(cleanToken, headSha)
+        val newTreeSha = createGitTree(cleanToken, baseTreeSha, treeEntries)
+        val newCommitSha = createGitCommit(
             token = cleanToken,
-            repoPath = "wallpapers.json",
-            bytes = prettyJson.encodeToString(RemoteCatalogResponse.serializer(), updatedCatalog)
-                .toByteArray(Charsets.UTF_8),
-            commitMessage = "Publish $cleanTitle to catalog",
-            existingSha = existing?.first
+            message = "Publish $cleanTitle to catalog",
+            treeSha = newTreeSha,
+            parentSha = headSha
         )
+        updateBranchRef(cleanToken, newCommitSha)
 
         // Best-effort purge jsDelivr cache
         runCatching {
@@ -232,6 +243,113 @@ object GitHubCatalogPublisher {
                 requestMethod = "GET"
             }.inputStream.close()
         }
+    }
+
+    private data class Tuple5<A, B, C, D, E>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D,
+        val fifth: E
+    )
+
+    private fun gitHubRequest(
+        token: String,
+        path: String,
+        method: String,
+        payload: String? = null
+    ): String {
+        val url = URL("https://api.github.com/repos/$OWNER/$REPO/$path")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 20000
+            readTimeout = 25000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+            if (payload != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        return try {
+            if (payload != null) {
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            }
+            if (conn.responseCode !in 200..299) {
+                val err = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("GitHub $method $path failed (${conn.responseCode}): $err")
+            }
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun createGitBlob(token: String, bytes: ByteArray): String {
+        val payload = JSONObject().apply {
+            put("content", Base64.encodeToString(bytes, Base64.NO_WRAP))
+            put("encoding", "base64")
+        }.toString()
+        val resp = gitHubRequest(token, "git/blobs", "POST", payload)
+        return JSONObject(resp).getString("sha")
+    }
+
+    private fun getBranchHeadSha(token: String): String {
+        val resp = gitHubRequest(token, "git/ref/heads/$BRANCH", "GET")
+        return JSONObject(resp).getJSONObject("object").getString("sha")
+    }
+
+    private fun getCommitTreeSha(token: String, commitSha: String): String {
+        val resp = gitHubRequest(token, "git/commits/$commitSha", "GET")
+        return JSONObject(resp).getJSONObject("tree").getString("sha")
+    }
+
+    private fun createGitTree(
+        token: String,
+        baseTreeSha: String,
+        entries: List<Pair<String, String>>
+    ): String {
+        val treeArray = JSONArray().apply {
+            entries.forEach { (path, blobSha) ->
+                put(
+                    JSONObject().apply {
+                        put("path", path)
+                        put("mode", "100644")
+                        put("type", "blob")
+                        put("sha", blobSha)
+                    }
+                )
+            }
+        }
+        val payload = JSONObject().apply {
+            put("base_tree", baseTreeSha)
+            put("tree", treeArray)
+        }.toString()
+        val resp = gitHubRequest(token, "git/trees", "POST", payload)
+        return JSONObject(resp).getString("sha")
+    }
+
+    private fun createGitCommit(
+        token: String,
+        message: String,
+        treeSha: String,
+        parentSha: String
+    ): String {
+        val payload = JSONObject().apply {
+            put("message", message)
+            put("tree", treeSha)
+            put("parents", JSONArray().put(parentSha))
+        }.toString()
+        val resp = gitHubRequest(token, "git/commits", "POST", payload)
+        return JSONObject(resp).getString("sha")
+    }
+
+    private fun updateBranchRef(token: String, commitSha: String) {
+        val payload = JSONObject().apply {
+            put("sha", commitSha)
+        }.toString()
+        gitHubRequest(token, "git/refs/heads/$BRANCH", "PATCH", payload)
     }
 
     private fun buildThumbnailBytes(context: Context, project: WallpaperProject, bgFile: File): ByteArray {
