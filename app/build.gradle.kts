@@ -31,6 +31,13 @@ android {
     }
 
     signingConfigs {
+        // Rift Mod: fixed key, so new builds install over old ones
+        getByName("debug") {
+            storeFile = file("mod-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             val ksFile = file("release.jks")
             if (ksFile.exists()) {
@@ -44,6 +51,8 @@ android {
 
     buildTypes {
         debug {
+            // Rift Mod: separate app ID, installs beside official Rift
+            applicationIdSuffix = ".mod"
             buildConfigField("String", "DEBUG_CATALOG_TOKEN", "\"$debugCatalogToken\"")
         }
         release {
