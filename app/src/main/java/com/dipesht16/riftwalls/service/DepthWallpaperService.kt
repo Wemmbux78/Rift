@@ -1,5 +1,9 @@
 package com.dipesht16.riftwalls.service
 
+import android.os.SystemClock
+import android.os.Build
+import android.view.Surface
+import android.view.Choreographer
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -99,9 +103,47 @@ class DepthWallpaperService : WallpaperService() {
         private var cachedToneFilter: android.graphics.ColorMatrixColorFilter? = null
 
         // Screen wake-up animation (Clock stretch/pop + Wallpaper zoom settle)
-        private val wakeDurationMs = 420L
         private var isWakeAnimating: Boolean = false
-        private var wakeAnimStartMs: Long = 0L
+        private var wakeStartNanos: Long = 0L
+        private var wakeFrameNanos: Long = 0L
+        private var wakeLoopStartNanos: Long = 0L
+        private var lastWakeTriggerMs: Long = 0L
+        private val wakeFrameCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!isWakeAnimating || !isVisible) {
+                    stopWakeLoop()
+                    handler.removeCallbacks(updateRunnable)
+                    scheduleNextUpdate()
+                    return
+                }
+                wakeFrameNanos = frameTimeNanos
+                if (wakeLoopStartNanos == 0L) wakeLoopStartNanos = frameTimeNanos
+                drawWallpaper()
+                // 10 s safety stop in case drawing never succeeds
+                if (isWakeAnimating && frameTimeNanos - wakeLoopStartNanos < 10_000_000_000L) {
+                    Choreographer.getInstance().postFrameCallback(this)
+                } else {
+                    stopWakeLoop()
+                    handler.removeCallbacks(updateRunnable)
+                    scheduleNextUpdate()
+                }
+            }
+        }
+
+        private fun setSurfaceFrameRate(fps: Float) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                try {
+                    surfaceHolder.surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        private fun stopWakeLoop() {
+            isWakeAnimating = false
+            Choreographer.getInstance().removeFrameCallback(wakeFrameCallback)
+            setSurfaceFrameRate(0f)
+        }
         private var pendingWakeOnVisible: Boolean = false
 
         // Multi-plane parallax (launcher swipe + optional gyro tilt)
@@ -176,8 +218,11 @@ class DepthWallpaperService : WallpaperService() {
                 if (!::config.isInitialized) return
                 when (intent?.action) {
                     Intent.ACTION_USER_PRESENT -> {
-                        isWakeAnimating = false
+                        stopWakeLoop()
                         pendingWakeOnVisible = false
+                        // Keep the normal minute redraw running after unlocking
+                        handler.removeCallbacks(updateRunnable)
+                        handler.post(updateRunnable)
                         triggerUnlockTransition()
                     }
                     Intent.ACTION_SCREEN_ON -> {
@@ -189,7 +234,8 @@ class DepthWallpaperService : WallpaperService() {
                     }
                     Intent.ACTION_SCREEN_OFF -> {
                         isUnlockAnimating = false
-                        isWakeAnimating = false
+                        stopWakeLoop()
+                        lastWakeTriggerMs = 0L
                         pendingWakeOnVisible = true
                         wasLocked = true
                     }
@@ -239,6 +285,7 @@ class DepthWallpaperService : WallpaperService() {
 
         override fun onDestroy() {
             super.onDestroy()
+            stopWakeLoop()
             unregisterGyroSensor()
             try {
                 unregisterReceiver(lockStateReceiver)
@@ -269,7 +316,7 @@ class DepthWallpaperService : WallpaperService() {
                 if (config.showDate) scheduleMidnightUpdate()
             } else {
                 isUnlockAnimating = false
-                isWakeAnimating = false
+                stopWakeLoop()
                 unregisterGyroSensor()
                 handler.removeCallbacks(updateRunnable)
                 handler.removeCallbacks(midnightRunnable)
@@ -341,8 +388,17 @@ class DepthWallpaperService : WallpaperService() {
             if (powerManager?.isPowerSaveMode == true) return
             val isLockedNow = keyguardManager?.isKeyguardLocked == true
             if (!isLockedNow) return
+            // Screen-on and visibility can both fire: don't restart mid-wake
+            val nowMs = SystemClock.elapsedRealtime()
+            if (nowMs - lastWakeTriggerMs < 1500L) return
+            lastWakeTriggerMs = nowMs
+            stopWakeLoop()
             isWakeAnimating = true
-            wakeAnimStartMs = System.currentTimeMillis()
+            wakeStartNanos = 0L
+            wakeFrameNanos = 0L
+            wakeLoopStartNanos = 0L
+            setSurfaceFrameRate(120f)
+            Choreographer.getInstance().postFrameCallback(wakeFrameCallback)
         }
 
         private fun updateGyroRegistration() {
@@ -658,19 +714,18 @@ class DepthWallpaperService : WallpaperService() {
                     1f
                 }
 
-                val wakeT = if (isWakeAnimating) {
-                    val elapsed = System.currentTimeMillis() - wakeAnimStartMs
-                    if (elapsed >= wakeDurationMs) {
-                        isWakeAnimating = false
-                        1f
-                    } else {
-                        (elapsed.toFloat() / wakeDurationMs.toFloat()).coerceIn(0f, 1f)
-                    }
-                } else {
-                    1f
-                }
+                if (isWakeAnimating && wakeStartNanos == 0L) wakeStartNanos = wakeFrameNanos
+                val wakeElapsedMs = if (isWakeAnimating) (wakeFrameNanos - wakeStartNanos) / 1_000_000f else 0f
+                val clockDurMs = if (config.wakeClockStyle == "off") 0f else config.wakeClockDurationMs.coerceIn(500, 5000).toFloat()
+                val wallDurMs = if (config.wakeWallpaperMotion == "off") 0f else config.wakeWallpaperDurationMs.coerceIn(500, 5000).toFloat()
+                if (isWakeAnimating && wakeElapsedMs >= maxOf(clockDurMs, wallDurMs)) isWakeAnimating = false
+                val wakeT = if (isWakeAnimating && clockDurMs > 0f) (wakeElapsedMs / clockDurMs).coerceIn(0f, 1f) else 1f
+                val wallT = if (isWakeAnimating && wallDurMs > 0f) (wakeElapsedMs / wallDurMs).coerceIn(0f, 1f) else 1f
+                // Quartic ease-out: quick start, long gentle settle
                 val invWake = 1f - wakeT
-                val easedWake = 1f - invWake * invWake * invWake
+                val easedWake = 1f - invWake * invWake * invWake * invWake
+                val invWall = 1f - wallT
+                val easedWall = 1f - invWall * invWall * invWall * invWall
 
                 if (isSwipeSpringing) {
                     val elapsed = System.currentTimeMillis() - swipeSpringStartMs
@@ -704,10 +759,10 @@ class DepthWallpaperService : WallpaperService() {
                 val settleProgress = if (isUnlockAnimating) 1f - unlockProgress else 0f
                 val wakeWallpaperMode = if (::config.isInitialized) config.wakeWallpaperMotion else "off"
                 val wakeBgExtra = when (wakeWallpaperMode) {
-                    "zoom_out" -> if (isWakeAnimating) 0.045f * (1f - easedWake) else 0f
-                    "drift", "rise" -> if (isWakeAnimating) 0.045f else 0f
+                    "zoom_out" -> if (isWakeAnimating) 0.045f * (1f - easedWall) else 0f
+                    "drift", "rise" -> if (isWakeAnimating) 0.045f * (1f - easedWall) else 0f
                     "zoom_in" -> when {
-                        isWakeAnimating -> 0.036f * easedWake
+                        isWakeAnimating -> 0.036f * easedWall
                         isLocked -> 0.036f
                         isUnlockAnimating -> 0.036f * (1f - unlockProgress).coerceIn(0f, 1f)
                         else -> 0f
@@ -715,10 +770,10 @@ class DepthWallpaperService : WallpaperService() {
                     else -> 0f
                 }
                 val wakeFgExtra = when (wakeWallpaperMode) {
-                    "zoom_out" -> if (isWakeAnimating) 0.065f * (1f - easedWake) else 0f
-                    "drift", "rise" -> if (isWakeAnimating) 0.055f else 0f
+                    "zoom_out" -> if (isWakeAnimating) 0.065f * (1f - easedWall) else 0f
+                    "drift", "rise" -> if (isWakeAnimating) 0.055f * (1f - easedWall) else 0f
                     "zoom_in" -> when {
-                        isWakeAnimating -> 0.052f * easedWake
+                        isWakeAnimating -> 0.052f * easedWall
                         isLocked -> 0.052f
                         isUnlockAnimating -> 0.052f * (1f - unlockProgress).coerceIn(0f, 1f)
                         else -> 0f
@@ -751,13 +806,22 @@ class DepthWallpaperService : WallpaperService() {
                     lockOffY + (config.homePhotoOffsetY - lockOffY) * framingT
                 } else lockOffY
 
-                val wakeClockMode = if (::config.isInitialized && isWakeAnimating) config.wakeClockStyle else "off"
+                val wakeClockMode = if (::config.isInitialized && isWakeAnimating && wakeT < 1f) config.wakeClockStyle else "off"
                 var clockWakeScaleX = 1f
                 var clockWakeScaleY = 1f
                 var clockWakeAlpha = 1f
                 var clockWakeTranslateY = 0f
                 var clockWakeRotateDeg = 0f
+                var clockWakePivotTop: Float? = null
                 when (wakeClockMode) {
+                    "stretch_down" -> {
+                        clockWakeScaleY = 0.38f + 0.62f * easedWake
+                        clockWakePivotTop = ClockGlassRenderer.clockTopY(
+                            canvasWidth, canvasHeight, config,
+                            FontHelper.getTypeface(this@DepthWallpaperService, config.fontFamily),
+                            getCurrentTime()
+                        )
+                    }
                     "stretch" -> {
                         val rem = 1f - easedWake
                         clockWakeScaleY = 1f + 0.14f * rem
@@ -795,18 +859,18 @@ class DepthWallpaperService : WallpaperService() {
                     }
                 }
                 val wakePivotX = canvasWidth * (if (::config.isInitialized) config.horizontalPos else 0.48f)
-                val wakePivotY = canvasHeight * (if (::config.isInitialized) config.verticalPos else 0.24f)
+                val wakePivotY = clockWakePivotTop ?: canvasHeight * (if (::config.isInitialized) config.verticalPos else 0.24f)
 
-                val wakeBgShiftX = if (isWakeAnimating && wakeWallpaperMode == "drift") -16f * density * (1f - easedWake) else 0f
+                val wakeBgShiftX = if (isWakeAnimating && wakeWallpaperMode == "drift") -16f * density * (1f - easedWall) else 0f
                 val wakeBgShiftY = when {
-                    isWakeAnimating && wakeWallpaperMode == "drift" -> 10f * density * (1f - easedWake)
-                    isWakeAnimating && wakeWallpaperMode == "rise" -> 18f * density * (1f - easedWake)
+                    isWakeAnimating && wakeWallpaperMode == "drift" -> 10f * density * (1f - easedWall)
+                    isWakeAnimating && wakeWallpaperMode == "rise" -> 18f * density * (1f - easedWall)
                     else -> 0f
                 }
-                val wakeFgShiftX = if (isWakeAnimating && wakeWallpaperMode == "drift") -26f * density * (1f - easedWake) else 0f
+                val wakeFgShiftX = if (isWakeAnimating && wakeWallpaperMode == "drift") -26f * density * (1f - easedWall) else 0f
                 val wakeFgShiftY = when {
-                    isWakeAnimating && wakeWallpaperMode == "drift" -> 16f * density * (1f - easedWake)
-                    isWakeAnimating && wakeWallpaperMode == "rise" -> 30f * density * (1f - easedWake)
+                    isWakeAnimating && wakeWallpaperMode == "drift" -> 16f * density * (1f - easedWall)
+                    isWakeAnimating && wakeWallpaperMode == "rise" -> 30f * density * (1f - easedWall)
                     else -> 0f
                 }
 
@@ -1114,7 +1178,8 @@ class DepthWallpaperService : WallpaperService() {
 
         private fun scheduleNextUpdate() {
             if (!isVisible) return
-            if (isUnlockAnimating || isSwipeSpringing || isWakeAnimating) {
+            if (isWakeAnimating) return // Choreographer drives these frames
+            if (isUnlockAnimating || isSwipeSpringing) {
                 handler.postDelayed(updateRunnable, 16L)
                 return
             }

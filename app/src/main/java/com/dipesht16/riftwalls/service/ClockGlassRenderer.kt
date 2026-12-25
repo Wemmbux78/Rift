@@ -157,6 +157,42 @@ object ClockGlassRenderer {
         }
     """
 
+    /** Y of the visible top edge of the clock, used to pin "Stretch Down". */
+    fun clockTopY(
+        canvasWidth: Int,
+        canvasHeight: Int,
+        config: WallpaperConfig,
+        typeface: Typeface,
+        timeText: String
+    ): Float {
+        val x = (canvasWidth / 2f) + (config.horizontalPos - 0.48f) * canvasWidth * 2f
+        val clockY = config.verticalPos * canvasHeight
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = config.fontSize * canvasWidth
+            textAlign = Paint.Align.CENTER
+            this.typeface = typeface
+            letterSpacing = config.letterSpacing / 100f
+        }
+        val fm = paint.fontMetrics
+        val y = clockY - fm.ascent
+        val isStacked = config.clockFormat == "HH/MM" && timeText.contains('/')
+        val extraStackH = if (isStacked) paint.textSize * config.clockLineSpacing else 0f
+        val pivotY = clockY + (fm.descent - fm.ascent + extraStackH) / 2f
+        val firstLine = if (isStacked) timeText.substringBefore('/') else timeText
+        val bounds = android.graphics.Rect()
+        paint.getTextBounds(firstLine, 0, firstLine.length, bounds)
+        val halfW = paint.measureText(firstLine) / 2f
+        val box = android.graphics.RectF(x - halfW, y + bounds.top, x + halfW, y + bounds.bottom + extraStackH)
+        Matrix().apply {
+            if (config.rotation != 0f) postRotate(config.rotation, x, pivotY)
+            if (config.stretch != 1f) postScale(1f, config.stretch, x, pivotY)
+            val kx = config.horizontalSkew + config.bottomSkewH * 0.5f
+            val ky = config.verticalSkew + config.leftSkew * 0.5f
+            if (kx != 0f || ky != 0f) postSkew(kx, ky, x, pivotY)
+        }.mapRect(box)
+        return box.top
+    }
+
     fun drawClockLayer(
         canvas: Canvas,
         canvasWidth: Int,
