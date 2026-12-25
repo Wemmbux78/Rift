@@ -2123,6 +2123,7 @@ private fun EffectsTabContent(
                 listOf(
                     "off" to "Off",
                     "stretch" to "Stretch",
+                    "stretch_down" to "Stretch Down",
                     "pop" to "Pop-In",
                     "rise" to "Rise",
                     "tilt" to "Tilt",
@@ -2149,6 +2150,17 @@ private fun EffectsTabContent(
                     )
                 }
             }
+        }
+        if (config.wakeClockStyle != "off") {
+            WakeDurationRow(
+                label = "Clock Wake-Up Duration",
+                selectedMs = config.wakeClockDurationMs,
+                isEnabled = isEnabled,
+                onSelect = {
+                    onConfigChanged(config.copy(wakeClockDurationMs = it))
+                    onReplayWake()
+                }
+            )
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
@@ -2191,6 +2203,17 @@ private fun EffectsTabContent(
                     )
                 }
             }
+        }
+        if (config.wakeWallpaperMotion != "off") {
+            WakeDurationRow(
+                label = "Wallpaper Wake-Up Duration",
+                selectedMs = config.wakeWallpaperDurationMs,
+                isEnabled = isEnabled,
+                onSelect = {
+                    onConfigChanged(config.copy(wakeWallpaperDurationMs = it))
+                    onReplayWake()
+                }
+            )
         }
         Spacer(modifier = Modifier.height(8.dp))
         StudioToggleRow(
@@ -2402,5 +2425,42 @@ private fun TransformTabContent(
             onReset = { onConfigChanged(config.copy(leftSkew = 0f)) }
         )
         if (!isEnabled) UnlockControlsHint()
+    }
+}
+
+@Composable
+private fun WakeDurationRow(
+    label: String,
+    selectedMs: Int,
+    isEnabled: Boolean,
+    onSelect: (Int) -> Unit
+) {
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(text = label, color = AppColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    Spacer(modifier = Modifier.height(6.dp))
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(
+            listOf(500 to "0.5s", 1000 to "1s", 1500 to "1.5s", 2000 to "2s", 3000 to "3s", 4000 to "4s", 5000 to "5s")
+        ) { (ms, text) ->
+            val selected = selectedMs == ms
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                    .clickable(enabled = isEnabled) { onSelect(ms) }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = text,
+                    color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                )
+            }
+        }
     }
 }
