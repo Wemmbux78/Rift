@@ -280,6 +280,9 @@ fun StudioScreen(
     }
 
     val hasImage = wallpaperData.originalImagePath != null && File(wallpaperData.originalImagePath).exists()
+    var wakeReplayToken by remember { mutableIntStateOf(0) }
+    var editingHomeFraming by rememberSaveable { mutableStateOf(false) }
+    var previewTonePreset by remember { mutableStateOf("auto") }
 
     fun handleBack() {
         if (hasUnsavedChanges && !isLoading && !isSaving) {
@@ -575,11 +578,17 @@ fun StudioScreen(
                 ) {
                     val latestConfig by androidx.compose.runtime.rememberUpdatedState(wallpaperConfig)
                     val latestOnConfigChanged by androidx.compose.runtime.rememberUpdatedState(onConfigChanged)
+                    val latestEditHome by androidx.compose.runtime.rememberUpdatedState(
+                        editingHomeFraming && wallpaperConfig.separateHomeFraming
+                    )
                     WallpaperPreview(
                         data = wallpaperData,
                         config = wallpaperConfig,
                         showFrame = true,
                         showGrid = appSettings.showGrid,
+                        wakeReplayToken = wakeReplayToken,
+                        previewHomeFraming = editingHomeFraming && wallpaperConfig.separateHomeFraming,
+                        previewTonePreset = previewTonePreset,
                         modifier = if (hasImage && !isLoading) {
                             Modifier.pointerInput(wallpaperData.originalImagePath) {
                                 awaitEachGesture {
@@ -589,20 +598,34 @@ fun StudioScreen(
                                             val zoom = event.calculateZoom()
                                             val pan = event.calculatePan()
                                             val cur = latestConfig
-                                            val newScale = (cur.photoScale * zoom).coerceIn(1f, 3f)
+                                            val editHome = latestEditHome
+                                            val curScale = if (editHome) cur.homePhotoScale else cur.photoScale
+                                            val curOx = if (editHome) cur.homePhotoOffsetX else cur.photoOffsetX
+                                            val curOy = if (editHome) cur.homePhotoOffsetY else cur.photoOffsetY
+                                            val newScale = (curScale * zoom).coerceIn(1f, 3f)
                                             val maxOffset = ((newScale - 1f) * 0.9f).coerceAtLeast(0f)
                                             val w = size.width.toFloat().coerceAtLeast(1f)
                                             val h = size.height.toFloat().coerceAtLeast(1f)
-                                            val newOx = (cur.photoOffsetX + (pan.x / (w * 0.5f)))
+                                            val newOx = (curOx + (pan.x / (w * 0.5f)))
                                                 .coerceIn(-maxOffset, maxOffset)
-                                            val newOy = (cur.photoOffsetY + (pan.y / (h * 0.5f)))
+                                            val newOy = (curOy + (pan.y / (h * 0.5f)))
                                                 .coerceIn(-maxOffset, maxOffset)
+                                            val finalOx = if (newScale <= 1.01f) 0f else newOx
+                                            val finalOy = if (newScale <= 1.01f) 0f else newOy
                                             latestOnConfigChanged(
-                                                cur.copy(
-                                                    photoScale = newScale,
-                                                    photoOffsetX = if (newScale <= 1.01f) 0f else newOx,
-                                                    photoOffsetY = if (newScale <= 1.01f) 0f else newOy
-                                                )
+                                                if (editHome) {
+                                                    cur.copy(
+                                                        homePhotoScale = newScale,
+                                                        homePhotoOffsetX = finalOx,
+                                                        homePhotoOffsetY = finalOy
+                                                    )
+                                                } else {
+                                                    cur.copy(
+                                                        photoScale = newScale,
+                                                        photoOffsetX = finalOx,
+                                                        photoOffsetY = finalOy
+                                                    )
+                                                }
                                             )
                                             event.changes.forEach { it.consume() }
                                         }
@@ -941,9 +964,22 @@ fun StudioScreen(
                             .clip(innerShape)
                     ) {
                         when (selectedTabIndex) {
-                            0 -> BasicsTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            0 -> BasicsTabContent(
+                                config = wallpaperConfig,
+                                isEnabled = hasImage,
+                                editingHomeFraming = editingHomeFraming,
+                                onEditingHomeFramingChange = { editingHomeFraming = it },
+                                onConfigChanged = onConfigChanged
+                            )
                             1 -> TypographyTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                            2 -> EffectsTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            2 -> EffectsTabContent(
+                                config = wallpaperConfig,
+                                isEnabled = hasImage,
+                                onConfigChanged = onConfigChanged,
+                                onReplayWake = { wakeReplayToken++ },
+                                previewTonePreset = previewTonePreset,
+                                onPreviewTonePresetChanged = { previewTonePreset = it }
+                            )
                             3 -> TransformTabContent(wallpaperConfig, hasImage, onConfigChanged)
                             4 -> DateTabContent(wallpaperConfig, hasImage, onConfigChanged)
                             5 -> DateSettingsTabContent(wallpaperConfig, hasImage, onConfigChanged)
@@ -1183,6 +1219,8 @@ fun StudioScreen(
 private fun BasicsTabContent(
     config: WallpaperConfig,
     isEnabled: Boolean,
+    editingHomeFraming: Boolean,
+    onEditingHomeFramingChange: (Boolean) -> Unit,
     onConfigChanged: (WallpaperConfig) -> Unit
 ) {
     Column(
@@ -1262,7 +1300,7 @@ private fun BasicsTabContent(
             valueText = "${(config.horizontalPos * 100f).roundToInt()}%",
             value = config.horizontalPos,
             min = 0f,
-            max = 1f,
+            max = 2.0f,
             isEnabled = isEnabled,
             onValueChange = { onConfigChanged(config.copy(horizontalPos = it)) },
             onReset = { onConfigChanged(config.copy(horizontalPos = 0.48f)) }
@@ -1273,7 +1311,7 @@ private fun BasicsTabContent(
             valueText = "${(config.verticalPos * 100f).roundToInt()}%",
             value = config.verticalPos,
             min = 0f,
-            max = 1f,
+            max = 2.0f,
             isEnabled = isEnabled,
             onValueChange = { onConfigChanged(config.copy(verticalPos = it)) },
             onReset = { onConfigChanged(config.copy(verticalPos = 0.24f)) }
@@ -1300,48 +1338,128 @@ private fun BasicsTabContent(
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
         )
+        StudioToggleRow(
+            label = "Separate Home Framing",
+            subtitle = "Use a different zoom & pan on Home Screen after unlock",
+            checked = config.separateHomeFraming,
+            isEnabled = isEnabled,
+            onCheckedChange = { enabled ->
+                if (enabled) {
+                    val isHomeDefault = config.homePhotoScale == 1.0f &&
+                        config.homePhotoOffsetX == 0f &&
+                        config.homePhotoOffsetY == 0f
+                    onConfigChanged(
+                        config.copy(
+                            separateHomeFraming = true,
+                            homePhotoScale = if (isHomeDefault) config.photoScale else config.homePhotoScale,
+                            homePhotoOffsetX = if (isHomeDefault) config.photoOffsetX else config.homePhotoOffsetX,
+                            homePhotoOffsetY = if (isHomeDefault) config.photoOffsetY else config.homePhotoOffsetY
+                        )
+                    )
+                    onEditingHomeFramingChange(true)
+                } else {
+                    onConfigChanged(config.copy(separateHomeFraming = false))
+                    onEditingHomeFramingChange(false)
+                }
+            }
+        )
+        if (config.separateHomeFraming) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    false to "Lock Framing",
+                    true to "Home Framing"
+                ).forEach { (isHomeTab, tabLabel) ->
+                    val selected = editingHomeFraming == isHomeTab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                            .clickable(enabled = isEnabled) { onEditingHomeFramingChange(isHomeTab) }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tabLabel,
+                            color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        } else {
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+
+        val editHome = config.separateHomeFraming && editingHomeFraming
+        val activeScale = if (editHome) config.homePhotoScale else config.photoScale
+        val activeOffX = if (editHome) config.homePhotoOffsetX else config.photoOffsetX
+        val activeOffY = if (editHome) config.homePhotoOffsetY else config.photoOffsetY
+
         DepthSliderRow(
             label = stringResource(R.string.studio_photo_zoom),
-            valueText = String.format("%.2fx", config.photoScale),
-            value = config.photoScale,
+            valueText = String.format("%.2fx", activeScale),
+            value = activeScale,
             min = 1.0f,
             max = 3.0f,
             isEnabled = isEnabled,
             onValueChange = { scale ->
                 val maxOffset = ((scale - 1f) * 0.9f).coerceAtLeast(0f)
+                val clampedX = if (scale <= 1.01f) 0f else activeOffX.coerceIn(-maxOffset, maxOffset)
+                val clampedY = if (scale <= 1.01f) 0f else activeOffY.coerceIn(-maxOffset, maxOffset)
                 onConfigChanged(
-                    config.copy(
-                        photoScale = scale,
-                        photoOffsetX = if (scale <= 1.01f) 0f else config.photoOffsetX.coerceIn(-maxOffset, maxOffset),
-                        photoOffsetY = if (scale <= 1.01f) 0f else config.photoOffsetY.coerceIn(-maxOffset, maxOffset)
-                    )
+                    if (editHome) {
+                        config.copy(homePhotoScale = scale, homePhotoOffsetX = clampedX, homePhotoOffsetY = clampedY)
+                    } else {
+                        config.copy(photoScale = scale, photoOffsetX = clampedX, photoOffsetY = clampedY)
+                    }
                 )
             },
             onReset = {
-                onConfigChanged(config.copy(photoScale = 1.0f, photoOffsetX = 0f, photoOffsetY = 0f))
+                onConfigChanged(
+                    if (editHome) {
+                        config.copy(homePhotoScale = 1.0f, homePhotoOffsetX = 0f, homePhotoOffsetY = 0f)
+                    } else {
+                        config.copy(photoScale = 1.0f, photoOffsetX = 0f, photoOffsetY = 0f)
+                    }
+                )
             }
         )
         Spacer(modifier = Modifier.height(14.dp))
         DepthSliderRow(
             label = stringResource(R.string.studio_photo_pan_x),
-            valueText = "${(config.photoOffsetX * 100f).roundToInt()}%",
-            value = config.photoOffsetX,
-            min = -1f,
-            max = 1f,
-            isEnabled = isEnabled && config.photoScale > 1.01f,
-            onValueChange = { onConfigChanged(config.copy(photoOffsetX = it)) },
-            onReset = { onConfigChanged(config.copy(photoOffsetX = 0f)) }
+            valueText = "${(activeOffX * 100f).roundToInt()}%",
+            value = activeOffX,
+            min = -2.0f,
+            max = 2.0f,
+            isEnabled = isEnabled && activeScale > 1.01f,
+            onValueChange = { v ->
+                onConfigChanged(if (editHome) config.copy(homePhotoOffsetX = v) else config.copy(photoOffsetX = v))
+            },
+            onReset = {
+                onConfigChanged(if (editHome) config.copy(homePhotoOffsetX = 0f) else config.copy(photoOffsetX = 0f))
+            }
         )
         Spacer(modifier = Modifier.height(14.dp))
         DepthSliderRow(
             label = stringResource(R.string.studio_photo_pan_y),
-            valueText = "${(config.photoOffsetY * 100f).roundToInt()}%",
-            value = config.photoOffsetY,
-            min = -1f,
-            max = 1f,
-            isEnabled = isEnabled && config.photoScale > 1.01f,
-            onValueChange = { onConfigChanged(config.copy(photoOffsetY = it)) },
-            onReset = { onConfigChanged(config.copy(photoOffsetY = 0f)) }
+            valueText = "${(activeOffY * 100f).roundToInt()}%",
+            value = activeOffY,
+            min = -2.0f,
+            max = 2.0f,
+            isEnabled = isEnabled && activeScale > 1.01f,
+            onValueChange = { v ->
+                onConfigChanged(if (editHome) config.copy(homePhotoOffsetY = v) else config.copy(photoOffsetY = v))
+            },
+            onReset = {
+                onConfigChanged(if (editHome) config.copy(homePhotoOffsetY = 0f) else config.copy(photoOffsetY = 0f))
+            }
         )
 
         if (!isEnabled) UnlockControlsHint()
@@ -1649,7 +1767,10 @@ private fun TypographyTabContent(
 private fun EffectsTabContent(
     config: WallpaperConfig,
     isEnabled: Boolean,
-    onConfigChanged: (WallpaperConfig) -> Unit
+    onConfigChanged: (WallpaperConfig) -> Unit,
+    onReplayWake: () -> Unit,
+    previewTonePreset: String,
+    onPreviewTonePresetChanged: (String) -> Unit
 ) {
     var edgeAutoEnabledByGlass by rememberSaveable { mutableStateOf(false) }
     var atmosphericAutoEnabledByGlass by rememberSaveable { mutableStateOf(false) }
@@ -1944,6 +2065,133 @@ private fun EffectsTabContent(
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(unlockTransitionEnabled = it)) }
         )
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Screen Wake-Up Animation",
+                    color = if (isEnabled) AppColors.TextPrimary else AppColors.TextMuted,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Animate clock and background on lock screen wake",
+                    color = AppColors.TextMuted,
+                    fontSize = 11.5.sp
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .liquidGlass(shape = RoundedCornerShape(50), surfaceAlpha = 0.14f)
+                    .clickable(enabled = isEnabled) { onReplayWake() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Preview Wake",
+                    tint = AppColors.AccentGold,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "Preview",
+                    color = AppColors.AccentGold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Clock Wake-Up",
+            color = AppColors.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(
+                listOf(
+                    "off" to "Off",
+                    "stretch" to "Stretch",
+                    "pop" to "Pop-In",
+                    "rise" to "Rise",
+                    "tilt" to "Tilt",
+                    "breathe" to "Breathe"
+                )
+            ) { (mode, label) ->
+                val selected = config.wakeClockStyle == mode
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                        .clickable(enabled = isEnabled) {
+                            onConfigChanged(config.copy(wakeClockStyle = mode))
+                            if (mode != "off") onReplayWake()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "Wallpaper Wake-Up",
+            color = AppColors.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(
+                listOf(
+                    "off" to "Off",
+                    "zoom_out" to "Zoom Out",
+                    "zoom_in" to "Zoom In",
+                    "drift" to "Drift",
+                    "rise" to "Rise"
+                )
+            ) { (mode, label) ->
+                val selected = config.wakeWallpaperMotion == mode
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                        .clickable(enabled = isEnabled) {
+                            onConfigChanged(config.copy(wakeWallpaperMotion = mode))
+                            if (mode != "off") onReplayWake()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(8.dp))
         StudioToggleRow(
             label = stringResource(R.string.studio_parallax),
@@ -1972,6 +2220,49 @@ private fun EffectsTabContent(
                 onValueChange = { onConfigChanged(config.copy(parallaxStrength = it)) },
                 onReset = { onConfigChanged(config.copy(parallaxStrength = 0.5f)) }
             )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        StudioToggleRow(
+            label = "Time-of-Day Tone Shift",
+            subtitle = "Subtle daylight crispness, golden warmth & night dimming",
+            checked = config.timeOfDayToneEnabled,
+            isEnabled = isEnabled,
+            onCheckedChange = { enabled ->
+                onConfigChanged(config.copy(timeOfDayToneEnabled = enabled))
+                if (!enabled) onPreviewTonePresetChanged("auto")
+            }
+        )
+        if (config.timeOfDayToneEnabled) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "auto" to "Auto",
+                    "day" to "Day",
+                    "golden" to "Golden",
+                    "night" to "Night"
+                ).forEach { (preset, label) ->
+                    val selected = previewTonePreset == preset
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                            .clickable(enabled = isEnabled) { onPreviewTonePresetChanged(preset) }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
         }
 
         if (!isEnabled) UnlockControlsHint()
