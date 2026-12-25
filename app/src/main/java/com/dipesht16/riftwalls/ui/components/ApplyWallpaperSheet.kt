@@ -575,6 +575,28 @@ private object DualLockTipHelper {
     }
 }
 
+private object StarPromptHelper {
+    private const val PREFS_NAME = "rift_star_prompt"
+    private const val KEY_APPLY_COUNT = "apply_count"
+    private const val KEY_SHOWN = "star_prompt_shown"
+
+    fun recordApplyAndShouldShow(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_SHOWN, false)) return false
+        val count = prefs.getInt(KEY_APPLY_COUNT, 0) + 1
+        prefs.edit().putInt(KEY_APPLY_COUNT, count).apply()
+        return count >= 2
+    }
+
+    fun markShown(context: Context) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SHOWN, true)
+            .apply()
+    }
+}
+
 @Composable
 fun DualLockClockTipEffect(
     awaitingTip: Boolean,
@@ -584,6 +606,7 @@ fun DualLockClockTipEffect(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var showDialog by remember { mutableStateOf(false) }
+    var showStarDialog by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, awaitingTip) {
         val observer = LifecycleEventObserver { _, event ->
@@ -591,6 +614,8 @@ fun DualLockClockTipEffect(
                 onAwaitingConsumed()
                 if (DualLockTipHelper.shouldShow(context)) {
                     showDialog = true
+                } else if (StarPromptHelper.recordApplyAndShouldShow(context)) {
+                    showStarDialog = true
                 }
             }
         }
@@ -644,6 +669,64 @@ fun DualLockClockTipEffect(
                 ) {
                     Text(
                         text = stringResource(R.string.dialog_dual_lock_got_it),
+                        color = AppColors.TextSecondary
+                    )
+                }
+            }
+        )
+    }
+
+    if (showStarDialog) {
+        LiquidGlassAlertDialog(
+            onDismissRequest = {
+                StarPromptHelper.markShown(context)
+                showStarDialog = false
+            },
+            title = {
+                Text(
+                    text = "Enjoying Rift Walls?",
+                    color = AppColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "A quick star on GitHub helps others discover the app and supports future updates!",
+                    color = AppColors.TextSecondary,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        StarPromptHelper.markShown(context)
+                        showStarDialog = false
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/dipesht16/Rift")).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "Star on GitHub",
+                        color = AppColors.AccentGold,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        StarPromptHelper.markShown(context)
+                        showStarDialog = false
+                    }
+                ) {
+                    Text(
+                        text = "Maybe Later",
                         color = AppColors.TextSecondary
                     )
                 }

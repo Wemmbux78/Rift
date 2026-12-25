@@ -66,6 +66,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -323,6 +325,7 @@ fun HideStockClockGuideScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val backdrop = rememberLayerBackdrop()
+    val bgBackdrop = rememberLayerBackdrop()
     val scrollState = rememberScrollState()
     val settings = remember { AppSettings.load(context) }
 
@@ -361,7 +364,13 @@ fun HideStockClockGuideScreen(
                         .fillMaxSize()
                         .layerBackdrop(backdrop)
                 ) {
-                    AuroraMeshBackground()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(bgBackdrop)
+                    ) {
+                        AuroraMeshBackground()
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -373,17 +382,11 @@ fun HideStockClockGuideScreen(
                                 bottom = 36.dp
                             )
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .liquidGlass(backdrop = null, shape = RoundedCornerShape(20.dp))
-                        ) {
-                            HideStockClockGuideSection(
-                                onMessage = { msg ->
-                                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                                }
-                            )
-                        }
+                        HideStockClockGuideSection(
+                            onMessage = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            }
+                        )
                     }
                 }
 
@@ -449,61 +452,48 @@ fun HideStockClockGuideSection(
     var expandedId by remember { mutableStateOf<String?>(myBrandId) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Schedule,
-                contentDescription = null,
-                tint = AppColors.TextSecondary,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = stringResource(R.string.settings_hide_clock_title),
-                    color = AppColors.TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = stringResource(R.string.settings_hide_clock_sub),
-                    color = AppColors.TextSecondary,
-                    fontSize = 11.5.sp
-                )
-            }
-        }
+        Text(
+            text = stringResource(R.string.settings_hide_clock_sub),
+            color = AppColors.TextSecondary,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
 
         sortedGuides.forEachIndexed { idx, guide ->
             val isMine = guide.id == myBrandId
             val isExpanded = expandedId == guide.id
-            HorizontalDivider(
-                color = Color.White.copy(alpha = 0.08f),
-                thickness = 0.5.dp,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+            if (idx > 0) {
+                HorizontalDivider(
+                    color = Color.White.copy(alpha = 0.08f),
+                    thickness = 0.5.dp,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable {
                         expandedId = if (isExpanded) null else guide.id
                     }
-                    .padding(horizontal = 16.dp, vertical = 11.dp)
+                    .padding(horizontal = 6.dp, vertical = 14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = guide.brandLabel,
                                 color = if (isMine) AppColors.AccentGold else AppColors.TextPrimary,
-                                fontSize = 13.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             if (isMine) {
@@ -511,26 +501,26 @@ fun HideStockClockGuideSection(
                                 Text(
                                     text = stringResource(R.string.badge_your_device),
                                     color = Color.Black,
-                                    fontSize = 8.5.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
                                         .background(AppColors.AccentGold)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
                         }
                         Text(
                             text = guide.summary,
                             color = AppColors.TextSecondary,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     }
                     Icon(
                         imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                         contentDescription = null,
                         tint = AppColors.TextSecondary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
@@ -542,29 +532,29 @@ fun HideStockClockGuideSection(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                            .padding(top = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         guide.steps.forEachIndexed { stepIdx, stepText ->
                             Row {
                                 Text(
                                     text = "${stepIdx + 1}.",
                                     color = AppColors.AccentGold,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.width(18.dp)
+                                    modifier = Modifier.width(20.dp)
                                 )
                                 Text(
                                     text = stepText,
-                                    color = AppColors.TextPrimary.copy(alpha = 0.88f),
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 16.sp
+                                    color = AppColors.TextPrimary.copy(alpha = 0.9f),
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 18.sp
                                 )
                             }
                         }
                         if (guide.adbCommand != null) {
-                            Spacer(modifier = Modifier.height(6.dp))
                             if (hasWriteSecureSettings) {
+                                Spacer(modifier = Modifier.height(6.dp))
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -580,38 +570,38 @@ fun HideStockClockGuideSection(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                            } else {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color.Black.copy(alpha = 0.45f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            cm?.setPrimaryClip(ClipData.newPlainText("ADB Command", guide.adbCommand))
-                                            onMessage(adbCopiedMsg)
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = guide.adbCommand,
-                                        color = AppColors.AccentGold,
-                                        fontSize = 10.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        lineHeight = 13.sp,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Icon(
-                                        imageVector = Icons.Rounded.ContentCopy,
-                                        contentDescription = "Copy ADB command",
-                                        tint = AppColors.TextPrimary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("ADB Command", guide.adbCommand))
+                                        onMessage(adbCopiedMsg)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = guide.adbCommand,
+                                    color = AppColors.AccentGold,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    lineHeight = 13.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = "Copy ADB command",
+                                    tint = AppColors.TextPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
                     }

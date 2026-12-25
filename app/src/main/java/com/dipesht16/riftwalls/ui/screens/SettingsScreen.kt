@@ -85,13 +85,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -137,6 +149,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val backdrop = rememberLayerBackdrop()
+    val bgBackdrop = rememberLayerBackdrop()
     val scrollState = rememberScrollState()
 
     var settings by remember { mutableStateOf(AppSettings.load(context)) }
@@ -165,6 +178,7 @@ fun SettingsScreen(
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showLicensesDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var languageAnchorYPx by remember { mutableIntStateOf(0) }
     val currentLanguageTag = remember(showLanguageDialog) { AppLanguageManager.getSavedLanguageTag(context) }
 
     fun updateSettings(updated: AppSettings) {
@@ -217,9 +231,15 @@ fun SettingsScreen(
                         .fillMaxSize()
                         .layerBackdrop(backdrop)
                 ) {
-                    AuroraMeshBackground()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(bgBackdrop)
+                    ) {
+                        AuroraMeshBackground()
+                    }
 
-                    CompositionLocalProvider(LocalAppBackdrop provides null) {
+                    CompositionLocalProvider(LocalAppBackdrop provides bgBackdrop) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -246,12 +266,19 @@ fun SettingsScreen(
                             )
                             SettingsDivider()
                             val systemLangLabel = stringResource(R.string.lang_system)
-                            SettingsActionRow(
-                                icon = Icons.Rounded.Language,
-                                title = stringResource(R.string.settings_app_language),
-                                subtitle = AppLanguageManager.getDisplayName(currentLanguageTag, systemLangLabel),
-                                onClick = { showLanguageDialog = true }
-                            )
+                            Box(
+                                modifier = Modifier.onGloballyPositioned { coords ->
+                                    languageAnchorYPx = coords.positionInRoot().y.roundToInt()
+                                }
+                            ) {
+                                SettingsActionRow(
+                                    icon = Icons.Rounded.Language,
+                                    title = stringResource(R.string.settings_app_language),
+                                    subtitle = AppLanguageManager.getDisplayName(currentLanguageTag, systemLangLabel),
+                                    showChevron = true,
+                                    onClick = { showLanguageDialog = true }
+                                )
+                            }
                         }
 
                         SectionTitle(stringResource(R.string.settings_section_home_lock))
@@ -392,6 +419,14 @@ fun SettingsScreen(
                                 onClick = { showLicensesDialog = true }
                             )
                             SettingsDivider()
+                            SettingsActionRow(
+                                icon = Icons.Rounded.StarOutline,
+                                title = "Star on GitHub",
+                                subtitle = "Support Rift Walls with a star",
+                                showChevron = true,
+                                onClick = { openUrl("https://github.com/dipesht16/Rift") }
+                            )
+                            SettingsDivider()
                             SettingsInfoRow(
                                 icon = Icons.Rounded.Info,
                                 label = stringResource(R.string.settings_version),
@@ -444,22 +479,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.Center
                             ) {
                                 Text(
-                                    text = "${stringResource(R.string.settings_instagram)}: @dipesh_tiwari_230",
-                                    color = AppColors.AccentGold,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { openUrl("https://www.instagram.com/dipesh_tiwari_230/") }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                                Text(
-                                    text = "•",
-                                    color = AppColors.TextMuted,
-                                    fontSize = 11.5.sp
-                                )
-                                Text(
-                                    text = "fesity6515@gmail.com",
+                                    text = "${stringResource(R.string.settings_email)}: fesity6515@gmail.com",
                                     color = AppColors.AccentGold,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
@@ -516,71 +536,110 @@ fun SettingsScreen(
             }
         }
 
-    if (showLanguageDialog) {
+    BackHandler(enabled = showLanguageDialog) {
+        showLanguageDialog = false
+    }
+
+    AnimatedVisibility(
+        visible = showLanguageDialog,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(140))
+    ) {
         val systemDefaultLabel = stringResource(R.string.lang_system)
-        LiquidGlassAlertDialog(
-            onDismissRequest = { showLanguageDialog = false },
-            title = {
-                Text(
-                    stringResource(R.string.settings_app_language),
-                    color = AppColors.TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val options = listOf("" to systemDefaultLabel) +
-                        AppLanguageManager.supportedLanguages.map { it.tag to it.nativeName }
-                    options.forEach { (tag, label) ->
-                        val isSelected = if (tag.isBlank()) {
-                            currentLanguageTag.isBlank()
-                        } else {
-                            currentLanguageTag.equals(tag, ignoreCase = true) ||
-                                (tag == "pt-BR" && currentLanguageTag.startsWith("pt", ignoreCase = true)) ||
-                                (tag == "in" && currentLanguageTag.startsWith("id", ignoreCase = true))
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isSelected) AppColors.AccentGold.copy(alpha = 0.14f)
-                                    else Color.Transparent
-                                )
-                                .clickable {
-                                    showLanguageDialog = false
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    AppLanguageManager.setAppLanguage(context as? Activity, context, tag)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = AppColors.AccentGold,
-                                    modifier = Modifier.size(18.dp)
-                                )
+        val options = remember(systemDefaultLabel) {
+            listOf("" to systemDefaultLabel) +
+                AppLanguageManager.supportedLanguages.map { it.tag to it.nativeName }
+        }
+        val density = LocalDensity.current
+        val minTopPx = with(density) { 84.dp.roundToPx() }
+        val menuTopOffsetPx = languageAnchorYPx.coerceAtLeast(minTopPx)
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Subtle dim scrim — tapping outside collapses the menu with reverse spring
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.26f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showLanguageDialog = false }
+            )
+
+            // OriginOS 7 floating optical Liquid Glass dropdown card
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 16.dp)
+                    .offset { IntOffset(0, menuTopOffsetPx) }
+                    .width(248.dp)
+                    .heightIn(max = 420.dp)
+                    .animateEnterExit(
+                        enter = scaleIn(
+                            initialScale = 0.25f,
+                            transformOrigin = TransformOrigin(0.88f, 0.0f),
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+                        ),
+                        exit = scaleOut(
+                            targetScale = 0.25f,
+                            transformOrigin = TransformOrigin(0.88f, 0.0f),
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 480f)
+                        )
+                    )
+                    .liquidGlass(
+                        backdrop = backdrop,
+                        shape = RoundedCornerShape(24.dp),
+                        useOpticalLens = settings.liquidGlassLens,
+                        surfaceAlpha = 0.34f
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 6.dp)
+            ) {
+                options.forEachIndexed { index, (tag, label) ->
+                    val isSelected = if (tag.isBlank()) {
+                        currentLanguageTag.isBlank()
+                    } else {
+                        currentLanguageTag.equals(tag, ignoreCase = true) ||
+                            (tag == "pt-BR" && currentLanguageTag.startsWith("pt", ignoreCase = true)) ||
+                            (tag == "in" && currentLanguageTag.startsWith("id", ignoreCase = true))
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showLanguageDialog = false
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                AppLanguageManager.setAppLanguage(context as? Activity, context, tag)
                             }
+                            .padding(horizontal = 18.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                        )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = AppColors.AccentGold,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLanguageDialog = false }) {
-                    Text(stringResource(R.string.action_dismiss), color = AppColors.TextSecondary)
+                    if (index < options.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            thickness = 0.5.dp,
+                            color = Color.White.copy(alpha = 0.08f)
+                        )
+                    }
                 }
             }
-        )
+        }
     }
 
     if (showClearCacheDialog) {
@@ -766,7 +825,11 @@ private fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .liquidGlass(shape = RoundedCornerShape(18.dp)),
+            .liquidGlass(
+                backdrop = LocalAppBackdrop.current,
+                shape = RoundedCornerShape(24.dp),
+                useOpticalLens = true
+            ),
         content = content
     )
 }
@@ -964,6 +1027,42 @@ private fun ThemeSegmentedRow(
 }
 
 @Composable
+private fun SettingsIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    isHighlighted: Boolean = false,
+    isDestructive: Boolean = false
+) {
+    val bgColor = when {
+        isDestructive -> Color(0xFFFF5252).copy(alpha = 0.14f)
+        isHighlighted -> AppColors.AccentGold.copy(alpha = 0.16f)
+        AppColors.IsLight -> Color.Black.copy(alpha = 0.05f)
+        else -> Color.White.copy(alpha = 0.07f)
+    }
+    val borderColor = when {
+        isDestructive -> Color(0xFFFF5252).copy(alpha = 0.35f)
+        isHighlighted -> AppColors.AccentGold.copy(alpha = 0.42f)
+        AppColors.IsLight -> Color.Black.copy(alpha = 0.08f)
+        else -> Color.White.copy(alpha = 0.14f)
+    }
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bgColor)
+            .border(0.8.dp, borderColor, RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
 private fun QualityPresetOptions(selected: String, onSelect: (String) -> Unit) {
     val options = listOf(
         Triple("high", stringResource(R.string.preset_high), Triple(stringResource(R.string.preset_high_sub), Icons.Rounded.HighQuality, Unit)),
@@ -985,11 +1084,10 @@ private fun QualityPresetOptions(selected: String, onSelect: (String) -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
+            SettingsIconBadge(
+                icon = icon,
                 tint = if (isSelected) AppColors.AccentGold else AppColors.TextSecondary,
-                modifier = Modifier.size(20.dp)
+                isHighlighted = isSelected
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1051,11 +1149,9 @@ private fun SettingsSwitchRow(
             .alpha(if (enabled) 1f else 0.55f),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = AppColors.TextSecondary,
-            modifier = Modifier.size(20.dp)
+        SettingsIconBadge(
+            icon = icon,
+            tint = AppColors.TextSecondary
         )
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -1098,11 +1194,10 @@ private fun SettingsActionRow(
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
+        SettingsIconBadge(
+            icon = icon,
             tint = iconColor,
-            modifier = Modifier.size(20.dp)
+            isDestructive = isDestructive
         )
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -1141,11 +1236,9 @@ private fun SettingsInfoRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = AppColors.TextSecondary,
-            modifier = Modifier.size(20.dp)
+        SettingsIconBadge(
+            icon = icon,
+            tint = AppColors.TextSecondary
         )
         Spacer(modifier = Modifier.width(14.dp))
         Text(
