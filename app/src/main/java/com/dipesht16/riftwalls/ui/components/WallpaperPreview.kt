@@ -153,52 +153,59 @@ fun WallpaperPreview(
             val pShiftY = if (gyroPreviewActive) tiltY * maxPreviewShiftPx else 0f
             val pScalePad = if (gyroPreviewActive) 0.08f * strength else 0f
 
+            val clockDurMs = if (config.wakeClockStyle == "off") 0 else config.wakeClockDurationMs.coerceIn(500, 5000)
+            val wallDurMs = if (config.wakeWallpaperMotion == "off") 0 else config.wakeWallpaperDurationMs.coerceIn(500, 5000)
+            val totalMs = maxOf(clockDurMs, wallDurMs, 1)
             val wakeAnim = remember { Animatable(1f) }
             LaunchedEffect(wakeReplayToken) {
                 if (wakeReplayToken > 0) {
                     wakeAnim.snapTo(0f)
-                    wakeAnim.animateTo(1f, animationSpec = tween(durationMillis = 420, easing = LinearEasing))
+                    wakeAnim.animateTo(1f, animationSpec = tween(durationMillis = totalMs, easing = LinearEasing))
                 }
             }
-            val wakeT = wakeAnim.value.coerceIn(0f, 1f)
-            val isWakePlaying = wakeReplayToken > 0 && wakeT < 0.999f
+            val wakeProgress = wakeAnim.value.coerceIn(0f, 1f)
+            val isWakePlaying = wakeReplayToken > 0 && wakeProgress < 0.999f
+            val wakeT = if (clockDurMs > 0) (wakeProgress * totalMs / clockDurMs).coerceIn(0f, 1f) else 1f
+            val wallT = if (wallDurMs > 0) (wakeProgress * totalMs / wallDurMs).coerceIn(0f, 1f) else 1f
             val invWake = 1f - wakeT
-            val easedWake = 1f - invWake * invWake * invWake
+            val easedWake = 1f - invWake * invWake * invWake * invWake
+            val invWall = 1f - wallT
+            val easedWall = 1f - invWall * invWall * invWall * invWall
 
             val wakeBgExtra = if (isWakePlaying) {
                 when (config.wakeWallpaperMotion) {
-                    "zoom_out" -> 0.045f * (1f - easedWake)
-                    "zoom_in" -> 0.036f * easedWake
-                    "drift", "rise" -> 0.045f
+                    "zoom_out" -> 0.045f * (1f - easedWall)
+                    "zoom_in" -> 0.036f * easedWall
+                    "drift", "rise" -> 0.045f * (1f - easedWall)
                     else -> 0f
                 }
             } else 0f
             val wakeFgExtra = if (isWakePlaying) {
                 when (config.wakeWallpaperMotion) {
-                    "zoom_out" -> 0.065f * (1f - easedWake)
-                    "zoom_in" -> 0.052f * easedWake
-                    "drift", "rise" -> 0.055f
+                    "zoom_out" -> 0.065f * (1f - easedWall)
+                    "zoom_in" -> 0.052f * easedWall
+                    "drift", "rise" -> 0.055f * (1f - easedWall)
                     else -> 0f
                 }
             } else 0f
 
             val wakeBgShiftX = if (isWakePlaying && config.wakeWallpaperMotion == "drift") {
-                -widthPx * 0.035f * (1f - easedWake)
+                -widthPx * 0.035f * (1f - easedWall)
             } else 0f
             val wakeBgShiftY = if (isWakePlaying) {
                 when (config.wakeWallpaperMotion) {
-                    "drift" -> heightPx * 0.015f * (1f - easedWake)
-                    "rise" -> heightPx * 0.025f * (1f - easedWake)
+                    "drift" -> heightPx * 0.015f * (1f - easedWall)
+                    "rise" -> heightPx * 0.025f * (1f - easedWall)
                     else -> 0f
                 }
             } else 0f
             val wakeFgShiftX = if (isWakePlaying && config.wakeWallpaperMotion == "drift") {
-                -widthPx * 0.055f * (1f - easedWake)
+                -widthPx * 0.055f * (1f - easedWall)
             } else 0f
             val wakeFgShiftY = if (isWakePlaying) {
                 when (config.wakeWallpaperMotion) {
-                    "drift" -> heightPx * 0.025f * (1f - easedWake)
-                    "rise" -> heightPx * 0.040f * (1f - easedWake)
+                    "drift" -> heightPx * 0.025f * (1f - easedWall)
+                    "rise" -> heightPx * 0.040f * (1f - easedWall)
                     else -> 0f
                 }
             } else 0f
@@ -208,7 +215,8 @@ fun WallpaperPreview(
             var clockWakeAlpha = 1f
             var clockWakeTranslateY = 0f
             var clockWakeRotateDeg = 0f
-            if (isWakePlaying) {
+            val isStretchDown = isWakePlaying && config.wakeClockStyle == "stretch_down" && wakeT < 1f
+            if (isWakePlaying && wakeT < 1f) {
                 when (config.wakeClockStyle) {
                     "stretch" -> {
                         val rem = 1f - easedWake
@@ -402,11 +410,16 @@ fun WallpaperPreview(
                             translationY = pShiftY * 0.7f + clockWakeTranslateY
                             rotationZ = clockWakeRotateDeg
                             scaleX = clockWakeScaleX
-                            scaleY = clockWakeScaleY
+                            scaleY = if (isStretchDown) 0.38f + 0.62f * easedWake else clockWakeScaleY
                             alpha = clockWakeAlpha
                             transformOrigin = TransformOrigin(
                                 config.horizontalPos.coerceIn(0f, 1f),
-                                config.verticalPos.coerceIn(0f, 1f)
+                                if (isStretchDown && size.height > 0f) {
+                                    ClockGlassRenderer.clockTopY(
+                                        size.width.roundToInt(), size.height.roundToInt(),
+                                        config, typeface, timeText
+                                    ) / size.height
+                                } else config.verticalPos.coerceIn(0f, 1f)
                             )
                         }
                 ) {
@@ -498,11 +511,16 @@ fun WallpaperPreview(
                             translationY = pShiftY * 0.7f + clockWakeTranslateY
                             rotationZ = clockWakeRotateDeg
                             scaleX = clockWakeScaleX
-                            scaleY = clockWakeScaleY
+                            scaleY = if (isStretchDown) 0.38f + 0.62f * easedWake else clockWakeScaleY
                             alpha = clockWakeAlpha
                             transformOrigin = TransformOrigin(
                                 config.horizontalPos.coerceIn(0f, 1f),
-                                config.verticalPos.coerceIn(0f, 1f)
+                                if (isStretchDown && size.height > 0f) {
+                                    ClockGlassRenderer.clockTopY(
+                                        size.width.roundToInt(), size.height.roundToInt(),
+                                        config, typeface, timeText
+                                    ) / size.height
+                                } else config.verticalPos.coerceIn(0f, 1f)
                             )
                         }
                 ) {
