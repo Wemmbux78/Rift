@@ -108,6 +108,19 @@ data class WallpaperConfig(
     val gyroParallaxEnabled: Boolean = false,
     val parallaxStrength: Float = 0.5f,
 
+    // Screen Wake-Up Animations (Phase 2)
+    val wakeClockStyle: String = "stretch", // "off" | "stretch" | "pop" | "rise" | "tilt" | "breathe"
+    val wakeWallpaperMotion: String = "zoom_out", // "off" | "zoom_out" | "zoom_in" | "drift" | "rise"
+
+    // Separate Lock vs Home Framing Sync (Phase 2)
+    val separateHomeFraming: Boolean = false,
+    val homePhotoScale: Float = 1.0f,
+    val homePhotoOffsetX: Float = 0.0f,
+    val homePhotoOffsetY: Float = 0.0f,
+
+    // Time-of-Day Tone Shift (Phase 2)
+    val timeOfDayToneEnabled: Boolean = false,
+
     // Custom Text / Second Widget Slot
     val customTextEnabled: Boolean = false,
     val customText: String = "",
@@ -153,9 +166,16 @@ data class WallpaperConfig(
             putBoolean("parallaxEnabled", parallaxEnabled)
             putBoolean("gyroParallaxEnabled", gyroParallaxEnabled)
             putFloat("parallaxStrength", parallaxStrength)
+            putString("wakeClockStyle", wakeClockStyle)
+            putString("wakeWallpaperMotion", wakeWallpaperMotion)
             putFloat("photoScale", photoScale)
             putFloat("photoOffsetX", photoOffsetX)
             putFloat("photoOffsetY", photoOffsetY)
+            putBoolean("separateHomeFraming", separateHomeFraming)
+            putFloat("homePhotoScale", homePhotoScale)
+            putFloat("homePhotoOffsetX", homePhotoOffsetX)
+            putFloat("homePhotoOffsetY", homePhotoOffsetY)
+            putBoolean("timeOfDayToneEnabled", timeOfDayToneEnabled)
 
             putFloat("letterSpacing", letterSpacing)
             putFloat("clockLineSpacing", clockLineSpacing)
@@ -320,6 +340,13 @@ data class WallpaperConfig(
                 parallaxEnabled = prefs.getBoolean("parallaxEnabled", false),
                 gyroParallaxEnabled = prefs.getBoolean("gyroParallaxEnabled", false),
                 parallaxStrength = prefs.getFloat("parallaxStrength", 0.5f),
+                wakeClockStyle = prefs.getString("wakeClockStyle", "stretch") ?: "stretch",
+                wakeWallpaperMotion = prefs.getString("wakeWallpaperMotion", "zoom_out") ?: "zoom_out",
+                separateHomeFraming = prefs.getBoolean("separateHomeFraming", false),
+                homePhotoScale = prefs.getFloat("homePhotoScale", 1.0f),
+                homePhotoOffsetX = prefs.getFloat("homePhotoOffsetX", 0.0f),
+                homePhotoOffsetY = prefs.getFloat("homePhotoOffsetY", 0.0f),
+                timeOfDayToneEnabled = prefs.getBoolean("timeOfDayToneEnabled", false),
                 customTextEnabled = prefs.getBoolean("customTextEnabled", false),
                 customText = prefs.getString("customText", "") ?: "",
                 customTextHorizontalPos = prefs.getFloat("customTextHorizontalPos", 0.50f),

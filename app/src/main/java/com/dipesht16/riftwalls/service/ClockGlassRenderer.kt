@@ -20,6 +20,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import com.dipesht16.riftwalls.data.model.StickerItem
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
+import java.util.Calendar
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -816,7 +817,13 @@ object ClockGlassRenderer {
             srcInPaint.color = Color.argb((overallAlpha * 0.3f).roundToInt(), 255, 255, 255)
             canvas.drawRect(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(), srcInPaint)
         }
-        if (gradientEnabled) {
+        if (!gradientEnabled) {
+            val veilPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+                color = Color.argb((overallAlpha * 0.16f).roundToInt(), 255, 255, 255)
+            }
+            canvas.drawRect(0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(), veilPaint)
+        } else {
             val mappedEndpoints = gradientEndpoints.copyOf()
             transformMatrix.mapPoints(mappedEndpoints)
             val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -840,10 +847,10 @@ object ClockGlassRenderer {
             val fallbackWidthScale = (canvasWidth / 360f).coerceAtLeast(0.25f)
             val rimPaint = Paint(basePaint).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = (1.4f * fallbackWidthScale)
+                strokeWidth = (1.1f * fallbackWidthScale)
                 strokeJoin = Paint.Join.ROUND
                 if (gradientEnabled) {
-                    alpha = (overallAlpha * 0.85f).roundToInt().coerceIn(0, 255)
+                    alpha = (overallAlpha * 0.65f).roundToInt().coerceIn(0, 255)
                     shader = LinearGradient(
                         gradientEndpoints[0], gradientEndpoints[1],
                         gradientEndpoints[2], gradientEndpoints[3],
@@ -852,7 +859,7 @@ object ClockGlassRenderer {
                         Shader.TileMode.CLAMP
                     )
                 } else {
-                    color = Color.argb((overallAlpha * 0.85f).roundToInt(), 255, 255, 255)
+                    color = Color.argb((overallAlpha * 0.65f).roundToInt(), 255, 255, 255)
                 }
             }
             drawTimeTextOnCanvas(canvas, timeText, x, y, rimPaint, config, pass)
@@ -995,5 +1002,42 @@ object ClockGlassRenderer {
         paint.textAlign = prevAlign
         paint.color = savedColor
         paint.alpha = savedAlpha
+    }
+
+    /**
+     * Computes a 4x5 color matrix for Time-of-Day Tone Shift ("auto", "day", "golden", "night").
+     */
+    fun buildTimeOfDayColorMatrix(
+        preset: String = "auto",
+        hourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    ): FloatArray {
+        val effective = when (preset) {
+            "day", "golden", "night" -> preset
+            else -> when (hourOfDay) {
+                in 9..16 -> "day"
+                in 6..8, in 17..19 -> "golden"
+                else -> "night"
+            }
+        }
+        return when (effective) {
+            "day" -> floatArrayOf(
+                1.02f, 0f, 0f, 0f, 2f,
+                0f, 1.02f, 0f, 0f, 2f,
+                0f, 0f, 1.04f, 0f, 3f,
+                0f, 0f, 0f, 1f, 0f
+            )
+            "golden" -> floatArrayOf(
+                1.07f, 0f, 0f, 0f, 4f,
+                0f, 1.01f, 0f, 0f, 2f,
+                0f, 0f, 0.90f, 0f, -2f,
+                0f, 0f, 0f, 1f, 0f
+            )
+            else -> floatArrayOf(
+                0.88f, 0f, 0f, 0f, -8f,
+                0f, 0.88f, 0f, 0f, -8f,
+                0f, 0f, 0.95f, 0f, -4f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        }
     }
 }
