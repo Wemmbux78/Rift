@@ -1,8 +1,10 @@
 package com.dipesht16.riftwalls.ui.theme
 
 import android.content.Context
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.LruCache
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.googlefonts.Font
@@ -138,6 +140,7 @@ object FontHelper {
 
     private fun buildCatalog(context: Context): List<FontFamilyGroup> {
         val assetFiles = collectFontAssets(context, "fonts")
+            .filter { hasClockDigits(context, it) }
             .sortedBy { it.lowercase() }
 
         val grouped = linkedMapOf<String, MutableList<Pair<String, String>>>()
@@ -458,6 +461,34 @@ object FontHelper {
         }
         typefaceCache.put(resolvedName, tf)
         return tf
+    }
+
+    private val glyphSupportCache = ConcurrentHashMap<String, Boolean>()
+
+    fun hasGlyph(context: Context, fontName: String, ch: Char): Boolean {
+        val resolvedName = legacyOpenFallbackMap[fontName] ?: fontName
+        val key = "$resolvedName|$ch"
+        glyphSupportCache[key]?.let { return it }
+        val supported = try {
+            val paint = Paint().apply {
+                typeface = getTypeface(context, resolvedName)
+            }
+            paint.hasGlyph(ch.toString())
+        } catch (_: Exception) {
+            false
+        }
+        glyphSupportCache[key] = supported
+        return supported
+    }
+
+    private fun hasClockDigits(context: Context, assetPath: String): Boolean {
+        return try {
+            val tf = Typeface.createFromAsset(context.applicationContext.assets, assetPath)
+            val paint = Paint().apply { typeface = tf }
+            ('0'..'9').all { digit -> paint.hasGlyph(digit.toString()) }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun getComposeFontFamily(context: Context, fontName: String): FontFamily {
