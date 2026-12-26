@@ -96,6 +96,67 @@ class DepthWallpaperService : WallpaperService() {
         // Continuous unlock transition (ColorOS / OriginOS-style layer handoff)
         private val unlockDurationMs = 420L
         private var wasLocked: Boolean = false
+
+        // Lock-to-Home morph
+        private var isMorphing = false
+        private var morphPlayed = false
+        private var morphStartNanos = 0L
+        private var morphFrameNanos = 0L
+        private val morphCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                morphFrameNanos = frameTimeNanos
+                if (isMorphing && isVisible) drawWallpaper()
+                if (isMorphing && isVisible) {
+                    Choreographer.getInstance().postFrameCallback(this)
+                } else {
+                    stopMorph()
+                    handler.removeCallbacks(updateRunnable)
+                    scheduleNextUpdate()
+                }
+            }
+        }
+
+        private fun morphActive(): Boolean =
+            ::config.isInitialized && config.homeMorphEnabled &&
+                config.liveDisplayTarget == "both" && !isPreview
+
+        private fun startMorph() {
+            if (!isVisible || morphPlayed) return
+            morphPlayed = true
+            if (powerManager?.isPowerSaveMode == true) return
+            stopWakeLoop()
+            isUnlockAnimating = false
+            isMorphing = true
+            morphStartNanos = 0L
+            morphFrameNanos = 0L
+            setSurfaceFrameRate(120f)
+            Choreographer.getInstance().postFrameCallback(morphCallback)
+        }
+
+        private fun stopMorph() {
+            isMorphing = false
+            Choreographer.getInstance().removeFrameCallback(morphCallback)
+            setSurfaceFrameRate(0f)
+        }
+
+        private fun drawMorphScene(canvas: Canvas) {
+            var progress = 1f
+            if (isMorphing) {
+                if (morphStartNanos == 0L) morphStartNanos = morphFrameNanos
+                val elapsedMs = (morphFrameNanos - morphStartNanos) / 1_000_000f
+                progress = (elapsedMs / config.morphDurationMs.coerceIn(400, 1500)).coerceIn(0f, 1f)
+                if (progress >= 1f) isMorphing = false
+            }
+            HomeMorphRenderer.draw(
+                canvas, this@DepthWallpaperService, canvasWidth, canvasHeight, config, progress,
+                backgroundBitmap, if (config.depthEnabled) foregroundBitmap else null,
+                homeBackgroundBitmap, activeToneFilter()
+            ) { c ->
+                ClockGlassRenderer.drawStickersLayer(c, canvasWidth, canvasHeight, config.stickers, "behind_subject", ::resolveStickerBitmap)
+                ClockGlassRenderer.drawStickersLayer(c, canvasWidth, canvasHeight, config.stickers, "in_front", ::resolveStickerBitmap)
+                if (config.showDate) drawDate(c, 0f)
+            }
+        }
         private var isUnlockAnimating: Boolean = false
         private var unlockAnimStartMs: Long = 0L
         private val homeFadePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -198,7 +259,7 @@ class DepthWallpaperService : WallpaperService() {
                 tiltX = nextX
                 tiltY = nextY
                 val now = System.currentTimeMillis()
-                if (delta > 0.005f && now - lastGyroRedrawMs >= 32L && !isUnlockAnimating) {
+                if (delta > 0.005f && now - lastGyroRedrawMs >= 32L && !isUnlockAnimating && !(morphActive() && !wasLocked)) {
                     lastGyroRedrawMs = now
                     drawWallpaper()
                 }
@@ -236,8 +297,12 @@ class DepthWallpaperService : WallpaperService() {
                         isUnlockAnimating = false
                         stopWakeLoop()
                         lastWakeTriggerMs = 0L
+                        stopMorph()
+                        morphPlayed = false
                         pendingWakeOnVisible = true
                         wasLocked = true
+                        // Leave a Lock Screen frame ready for the next wake
+                        if (morphActive()) drawWallpaper(forceLock = true)
                     }
                 }
                 if (config.liveDisplayTarget != "both" || isUnlockAnimating || isWakeAnimating) {
@@ -286,6 +351,7 @@ class DepthWallpaperService : WallpaperService() {
         override fun onDestroy() {
             super.onDestroy()
             stopWakeLoop()
+            stopMorph()
             unregisterGyroSensor()
             try {
                 unregisterReceiver(lockStateReceiver)
@@ -317,6 +383,7 @@ class DepthWallpaperService : WallpaperService() {
             } else {
                 isUnlockAnimating = false
                 stopWakeLoop()
+                stopMorph()
                 unregisterGyroSensor()
                 handler.removeCallbacks(updateRunnable)
                 handler.removeCallbacks(midnightRunnable)
@@ -333,7 +400,7 @@ class DepthWallpaperService : WallpaperService() {
         ) {
             super.onOffsetsChanged(xOffset, yOffset, xOffsetStep, yOffsetStep, xPixelOffset, yPixelOffset)
             swipeOffsetX = ((xOffset - 0.5f) * 2f).coerceIn(-1f, 1f)
-            if (isVisible && ::config.isInitialized && config.parallaxEnabled && !isUnlockAnimating) {
+            if (isVisible && ::config.isInitialized && config.parallaxEnabled && !isUnlockAnimating && !(morphActive() && !wasLocked)) {
                 drawWallpaper()
             }
         }
@@ -341,6 +408,7 @@ class DepthWallpaperService : WallpaperService() {
         override fun onTouchEvent(event: MotionEvent?) {
             super.onTouchEvent(event)
             if (event == null || !isVisible || !::config.isInitialized || !config.parallaxEnabled) return
+            if (morphActive() && !wasLocked) return
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     touchDownX = event.x
@@ -376,6 +444,10 @@ class DepthWallpaperService : WallpaperService() {
         }
 
         private fun triggerUnlockTransition() {
+            if (morphActive()) {
+                startMorph()
+                return
+            }
             if (!::config.isInitialized || !config.unlockTransitionEnabled) return
             if (powerManager?.isPowerSaveMode == true) return
             isUnlockAnimating = true
@@ -648,6 +720,7 @@ class DepthWallpaperService : WallpaperService() {
             // Respect Android Battery Saver — pause animations automatically
             if (powerManager?.isPowerSaveMode == true) return false
             val isLocked = keyguardManager?.isKeyguardLocked ?: false
+            if (!isLocked && morphActive()) return false
             // If a separate plain Home wallpaper is active and the phone is unlocked, stay static
             if (!isLocked && homeBackgroundBitmap != null && homeBackgroundBitmap?.isRecycled == false) {
                 return false
@@ -666,10 +739,10 @@ class DepthWallpaperService : WallpaperService() {
             return (elapsed % durationMs) / durationMs
         }
 
-        private fun drawWallpaper() {
-            if (!isVisible || canvasWidth <= 0 || canvasHeight <= 0 || surfaceHolder.surface?.isValid != true) return
+        private fun drawWallpaper(forceLock: Boolean = false) {
+            if ((!isVisible && !forceLock) || canvasWidth <= 0 || canvasHeight <= 0 || surfaceHolder.surface?.isValid != true) return
 
-            val isLocked = keyguardManager?.isKeyguardLocked ?: false
+            val isLocked = forceLock || (keyguardManager?.isKeyguardLocked ?: false)
             val needBgNow = !::config.isInitialized ||
                 (!config.backgroundPath.isNullOrEmpty() && (backgroundBitmap == null || backgroundBitmap?.isRecycled == true))
             val needHomeBgNow = ::config.isInitialized && !isLocked &&
@@ -697,6 +770,13 @@ class DepthWallpaperService : WallpaperService() {
                     triggerUnlockTransition()
                 }
                 wasLocked = isLocked
+                if (isLocked) {
+                    morphPlayed = false
+                    if (isMorphing) stopMorph()
+                } else if (morphActive()) {
+                    drawMorphScene(canvas)
+                    return
+                }
 
                 val baseAnimPhase = getCurrentAnimPhase()
                 val unlockProgress = if (isUnlockAnimating) {
@@ -1178,7 +1258,7 @@ class DepthWallpaperService : WallpaperService() {
 
         private fun scheduleNextUpdate() {
             if (!isVisible) return
-            if (isWakeAnimating) return // Choreographer drives these frames
+            if (isWakeAnimating || isMorphing) return // Choreographer drives these frames
             if (isUnlockAnimating || isSwipeSpringing) {
                 handler.postDelayed(updateRunnable, 16L)
                 return

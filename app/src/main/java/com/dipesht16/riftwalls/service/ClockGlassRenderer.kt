@@ -164,7 +164,15 @@ object ClockGlassRenderer {
         config: WallpaperConfig,
         typeface: Typeface,
         timeText: String
-    ): Float {
+    ): Float = clockBox(canvasWidth, canvasHeight, config, typeface, timeText).top
+
+    fun clockBox(
+        canvasWidth: Int,
+        canvasHeight: Int,
+        config: WallpaperConfig,
+        typeface: Typeface,
+        timeText: String
+    ): android.graphics.RectF {
         val x = (canvasWidth / 2f) + (config.horizontalPos - 0.48f) * canvasWidth * 2f
         val clockY = config.verticalPos * canvasHeight
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -190,7 +198,7 @@ object ClockGlassRenderer {
             val ky = config.verticalSkew + config.leftSkew * 0.5f
             if (kx != 0f || ky != 0f) postSkew(kx, ky, x, pivotY)
         }.mapRect(box)
-        return box.top
+        return box
     }
 
     fun drawClockLayer(
