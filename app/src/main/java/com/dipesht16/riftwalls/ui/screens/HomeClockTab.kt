@@ -1,17 +1,5 @@
 package com.dipesht16.riftwalls.ui.screens
 
-import com.dipesht16.riftwalls.service.LauncherDrawerBridge
-import com.dipesht16.riftwalls.service.LauncherDrawerAccessibilityService
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.Lifecycle
-import androidx.compose.runtime.DisposableEffect
-import androidx.activity.ComponentActivity
-import android.provider.Settings
-import android.net.Uri
-import android.content.Intent
-import android.content.ContextWrapper
-import android.content.Context
-import android.content.ComponentName
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -23,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -99,6 +88,14 @@ fun HomeClockTabContent(
     val context = LocalContext.current
     var showImageColorPicker by remember { mutableStateOf(false) }
     var activePickerImagePath by remember { mutableStateOf<String?>(null) }
+    var homeBgRefresh by remember { mutableIntStateOf(0) }
+
+    val homeBgPath = remember(homeBgRefresh, config.homeBackgroundPath) {
+        WallpaperConfig.getHomeBackgroundPath(context)?.takeIf { File(it).exists() }
+    }
+    val hasPickerImage = remember(homeBgPath, lockImagePath) {
+        homeBgPath != null || (lockImagePath != null && File(lockImagePath).exists())
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
@@ -110,8 +107,6 @@ fun HomeClockTabContent(
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(homeMorphEnabled = it)) }
         )
-        Spacer(Modifier.height(10.dp))
-        DrawerHideSection(config, isEnabled, onConfigChanged)
         Spacer(Modifier.height(10.dp))
         ChipRow(listOf("Lock", "Home", "▶ Preview Unlock Morph"), null, isEnabled) {
             when (it) {
@@ -125,7 +120,10 @@ fun HomeClockTabContent(
             onConfigChanged(config.copy(morphDurationMs = (it.dropLast(1).toFloat() * 1000).roundToInt()))
         }
         Label("Home Wallpaper")
-        SeparateHomeWallpaperRow(onMessage = onMessage)
+        SeparateHomeWallpaperRow(onMessage = { msg ->
+            homeBgRefresh++
+            onMessage(msg)
+        })
 
         fun percent(v: Float) = "${(v * 100).roundToInt()}%"
         DepthSliderRow("Position X", percent(config.homeClockX), config.homeClockX, 0f, 1f, isEnabled,
@@ -161,8 +159,6 @@ fun HomeClockTabContent(
             }
         )
         Spacer(Modifier.height(8.dp))
-        val homeBgPath = WallpaperConfig.getHomeBackgroundPath(context)?.takeIf { File(it).exists() }
-        val hasPickerImage = homeBgPath != null || (lockImagePath != null && File(lockImagePath).exists())
         PickFromImageButton(
             label = if (homeBgPath != null) "Pick Color from Home Wallpaper" else "Pick Color from Image",
             isEnabled = isEnabled && hasPickerImage,
@@ -230,78 +226,4 @@ private fun ChipRow(options: List<String>, selected: String?, isEnabled: Boolean
             }
         }
     }
-}
-
-@Composable
-private fun DrawerHideSection(
-    config: WallpaperConfig,
-    isEnabled: Boolean,
-    onConfigChanged: (WallpaperConfig) -> Unit
-) {
-    val context = LocalContext.current
-    var resumeTick by remember { mutableStateOf(0) }
-    DisposableEffect(context) {
-        var base: Context = context
-        while (base !is ComponentActivity && base is ContextWrapper) base = base.baseContext
-        val lifecycle = (base as? ComponentActivity)?.lifecycle
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
-        }
-        lifecycle?.addObserver(observer)
-        onDispose { lifecycle?.removeObserver(observer) }
-    }
-
-    StudioToggleRow(
-        label = "Hide Clock in App Drawer",
-        subtitle = "Uses an Accessibility Service for One UI Home",
-        checked = config.homeHideInDrawer,
-        isEnabled = isEnabled,
-        onCheckedChange = {
-            // Saved at once so the live wallpaper reacts without re-applying
-            context.getSharedPreferences(WallpaperConfig.PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putBoolean("homeHideInDrawer", it).apply()
-            if (!it) LauncherDrawerBridge.report(false, "Idle")
-            onConfigChanged(config.copy(homeHideInDrawer = it))
-        }
-    )
-    if (!config.homeHideInDrawer) return
-
-    val serviceOn = remember(resumeTick) { isDrawerServiceEnabled(context) }
-    Spacer(Modifier.height(8.dp))
-    if (serviceOn) {
-        val status = remember(resumeTick) {
-            "Last state: ${LauncherDrawerBridge.lastStateLabel}\n" +
-                "Last overlay: ${LauncherDrawerBridge.lastOverlayLabel}\n" +
-                "Seen: ${LauncherDrawerBridge.lastSeenIds}"
-        }
-        Text("✓ Smart Sync Active", color = AppColors.AccentGold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text(status, color = AppColors.TextSecondary, fontSize = 11.sp)
-    } else {
-        ChipRow(listOf("Enable Accessibility Service", "Open App Info"), null, isEnabled) {
-            val intent = if (it == "Open App Info") {
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", context.packageName, null)
-                )
-            } else {
-                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            }
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "If grayed out, tap Open App Info -> 3-dot menu -> Allow restricted settings, then enable Shift in Accessibility.",
-            color = AppColors.TextSecondary,
-            fontSize = 11.sp
-        )
-    }
-}
-
-private fun isDrawerServiceEnabled(context: Context): Boolean {
-    val mine = ComponentName(context, LauncherDrawerAccessibilityService::class.java)
-    val enabled = Settings.Secure.getString(
-        context.contentResolver,
-        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-    ) ?: return false
-    return enabled.split(':').any { ComponentName.unflattenFromString(it) == mine }
 }

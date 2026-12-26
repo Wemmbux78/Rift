@@ -142,9 +142,11 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private val SHIFT_ICON_ALIASES = mapOf(
+private val SHIFT_ICON_ALIASES = linkedMapOf(
     "default" to "com.dipesht16.riftwalls.LauncherDefault",
     "white" to "com.dipesht16.riftwalls.LauncherWhite",
     "bw" to "com.dipesht16.riftwalls.LauncherBw"
@@ -154,8 +156,8 @@ private fun detectCurrentAppIcon(context: Context, fallback: String): String {
     return try {
         val pm = context.packageManager
         val pkg = context.packageName
+        // Prefer any alias that is explicitly ENABLED
         for ((key, className) in SHIFT_ICON_ALIASES) {
-            if (key == "default") continue
             val state = pm.getComponentEnabledSetting(ComponentName(pkg, className))
             if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
                 return key
@@ -164,26 +166,44 @@ private fun detectCurrentAppIcon(context: Context, fallback: String): String {
         val defaultState = pm.getComponentEnabledSetting(
             ComponentName(pkg, SHIFT_ICON_ALIASES.getValue("default"))
         )
-        if (defaultState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) fallback else "default"
+        if (defaultState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) "default" else fallback
     } catch (_: Exception) {
         fallback
     }
 }
 
-private fun applyLauncherIcon(context: Context, targetKey: String): Boolean {
+private fun applyLauncherIcon(context: Context, targetKey: String, previousKey: String): Boolean {
     val resolvedKey = if (targetKey in SHIFT_ICON_ALIASES) targetKey else "default"
     val targetClass = SHIFT_ICON_ALIASES.getValue(resolvedKey)
     return try {
         val pm = context.packageManager
         val pkg = context.packageName
-        // Enable the newly chosen alias first so there is never a gap with zero launcher icons
-        pm.setComponentEnabledSetting(
-            ComponentName(pkg, targetClass),
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP
-        )
-        for ((key, className) in SHIFT_ICON_ALIASES) {
-            if (key != resolvedKey) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Atomic batch update on Android 13+: switches all 3 aliases in one binder call
+            val updates = SHIFT_ICON_ALIASES.map { (key, className) ->
+                val state = if (key == resolvedKey) {
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                } else {
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                }
+                PackageManager.ComponentEnabledSetting(
+                    ComponentName(pkg, className),
+                    state,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+            pm.setComponentEnabledSettings(updates)
+        } else {
+            // Enable the newly chosen alias first, disable inactive aliases next, and disable previous active alias last
+            pm.setComponentEnabledSetting(
+                ComponentName(pkg, targetClass),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            )
+            val others = SHIFT_ICON_ALIASES.entries
+                .filter { it.key != resolvedKey }
+                .sortedBy { if (it.key == previousKey) 1 else 0 }
+            for ((_, className) in others) {
                 pm.setComponentEnabledSetting(
                     ComponentName(pkg, className),
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
@@ -221,7 +241,9 @@ fun SettingsScreen(
     }
 
     LaunchedEffect(Unit) {
-        cacheSizeBytes = FileManager.getCacheSizeBytes(context)
+        cacheSizeBytes = withContext(Dispatchers.IO) {
+            FileManager.getCacheSizeBytes(context)
+        }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -331,14 +353,20 @@ fun SettingsScreen(
                                 selectedIconId = activeAppIcon,
                                 onSelectIcon = { newIconId ->
                                     if (newIconId != activeAppIcon) {
-                                        val ok = applyLauncherIcon(context, newIconId)
+                                        val previousIconId = activeAppIcon
+                                        val updated = settings.copy(appIcon = newIconId)
+                                        updated.saveSync(context)
+                                        settings = updated
+                                        val ok = applyLauncherIcon(context, newIconId, previousIconId)
                                         if (ok) {
                                             activeAppIcon = newIconId
-                                            updateSettings(settings.copy(appIcon = newIconId))
                                             scope.launch {
                                                 snackbarHostState.showSnackbar("App icon updated — launcher may refresh briefly")
                                             }
                                         } else {
+                                            val reverted = settings.copy(appIcon = previousIconId)
+                                            reverted.saveSync(context)
+                                            settings = reverted
                                             scope.launch {
                                                 snackbarHostState.showSnackbar("Could not change app icon")
                                             }
@@ -733,8 +761,10 @@ fun SettingsScreen(
                         showClearCacheDialog = false
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         scope.launch {
-                            FileManager.clearCache(context)
-                            cacheSizeBytes = FileManager.getCacheSizeBytes(context)
+                            cacheSizeBytes = withContext(Dispatchers.IO) {
+                                FileManager.clearCache(context)
+                                FileManager.getCacheSizeBytes(context)
+                            }
                             snackbarHostState.showSnackbar("Cache cleared ($currentFormatted freed)")
                         }
                     }
@@ -766,7 +796,8 @@ fun SettingsScreen(
                         showResetDialog = false
                         val defaults = AppSettings()
                         if (activeAppIcon != "default") {
-                            applyLauncherIcon(context, "default")
+                            defaults.saveSync(context)
+                            applyLauncherIcon(context, "default", activeAppIcon)
                             activeAppIcon = "default"
                         }
                         updateSettings(defaults)
