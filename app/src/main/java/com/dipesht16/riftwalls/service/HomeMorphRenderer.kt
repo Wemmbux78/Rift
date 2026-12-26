@@ -60,7 +60,8 @@ object HomeMorphRenderer {
         val inv = 1f - p
         val e = 1f - inv * inv * inv
         val lockAlpha = 1f - e
-        val zoomIn = config.wakeWallpaperMotion == "zoom_in"
+        val bgZoomIn = config.wakeWallpaperMotion == "zoom_in"
+        val fgZoomIn = config.wakeSubjectMotion == "zoom_in" || (config.wakeSubjectMotion == "sync" && bgZoomIn)
         val paint = s.bitmapPaint
         paint.colorFilter = tone
         s.destRect.set(0, 0, w, h)
@@ -143,7 +144,7 @@ object HomeMorphRenderer {
 
         val lockScale = config.photoScale.coerceIn(1f, 3f)
         faded(lockAlpha) {
-            photo(lockBg, lockScale * (if (zoomIn) 1.036f else 1f), config.photoOffsetX, config.photoOffsetY)
+            photo(lockBg, lockScale * (if (bgZoomIn) 1.036f else 1f), config.photoOffsetX, config.photoOffsetY)
         }
 
         // Both clocks follow the same box from the Lock geometry to the Home geometry
@@ -184,7 +185,7 @@ object HomeMorphRenderer {
         lockClock(if (split) ClockDrawPass.BACK_ONLY else ClockDrawPass.ALL)
         // Subject cutout is gone by 60% of the morph
         faded(1f - p / 0.6f) {
-            photo(lockFg, lockScale * (if (zoomIn) 1.052f else 1f), config.photoOffsetX, config.photoOffsetY)
+            photo(lockFg, lockScale * (if (fgZoomIn) 1.052f else 1f), config.photoOffsetX, config.photoOffsetY)
         }
         if (split) lockClock(ClockDrawPass.FRONT_ONLY)
         faded(lockAlpha) { lockExtras(canvas) }
