@@ -228,7 +228,6 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val backdrop = rememberLayerBackdrop()
-    val bgBackdrop = rememberLayerBackdrop()
     val scrollState = rememberScrollState()
 
     var settings by remember { mutableStateOf(AppSettings.load(context)) }
@@ -295,7 +294,7 @@ fun SettingsScreen(
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 20.dp, vertical = 10.dp)
-                            .liquidGlass(backdrop = backdrop, shape = RoundedCornerShape(50), useOpticalLens = true)
+                            .liquidGlass(backdrop = backdrop, shape = RoundedCornerShape(50), useOpticalLens = settings.liquidGlassLens)
                             .padding(horizontal = 18.dp, vertical = 11.dp)
                     ) {
                         Text(
@@ -309,21 +308,17 @@ fun SettingsScreen(
             }
         ) { _ ->
             Box(modifier = Modifier.fillMaxSize()) {
-                // Capture background + scrolling settings cards so the floating back button & dialogs refract them live
+                // Capture ONLY the static Aurora background so scrolling Settings stays locked at 120Hz with minimal GPU load
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .layerBackdrop(backdrop)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .layerBackdrop(bgBackdrop)
-                    ) {
-                        AuroraMeshBackground()
-                    }
+                    AuroraMeshBackground()
+                }
 
-                    CompositionLocalProvider(LocalAppBackdrop provides bgBackdrop) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalAppBackdrop provides backdrop) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1056,7 +1051,8 @@ private fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
             .liquidGlass(
                 backdrop = LocalAppBackdrop.current,
                 shape = RoundedCornerShape(24.dp),
-                useOpticalLens = true
+                useOpticalLens = LocalLiquidGlassOpticalLens.current,
+                blurRadiusDp = 10f
             ),
         content = content
     )

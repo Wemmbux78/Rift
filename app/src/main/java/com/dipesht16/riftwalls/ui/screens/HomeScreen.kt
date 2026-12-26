@@ -404,7 +404,7 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 20.dp, vertical = 10.dp)
-                            .liquidGlass(backdrop = backdrop, shape = RoundedCornerShape(50), useOpticalLens = true)
+                            .liquidGlass(backdrop = backdrop, shape = RoundedCornerShape(50), useOpticalLens = useOpticalLens)
                             .padding(horizontal = 18.dp, vertical = 11.dp)
                     ) {
                         Text(
@@ -423,14 +423,16 @@ fun HomeScreen(
                     .fillMaxSize()
                     .nestedScroll(navScrollConnection)
             ) {
-                // Capture background + grids in layerBackdrop; floating glass bars sit outside it
+                // Capture ONLY the static Aurora background in layerBackdrop so scrolling grids never re-record offscreen at 120Hz
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .layerBackdrop(backdrop)
                 ) {
                     AuroraMeshBackground()
+                }
 
+                Box(modifier = Modifier.fillMaxSize()) {
                     val allWallpapers = catalogResponse?.wallpapers.orEmpty()
                     val baseUrl = catalogResponse?.baseUrl.orEmpty()
 
@@ -767,7 +769,7 @@ fun HomeScreen(
                         text = stringResource(R.string.action_create_wallpaper),
                         icon = Icons.Rounded.Add,
                         backdrop = backdrop,
-                        useOpticalLens = true,
+                        useOpticalLens = useOpticalLens,
                         shape = CircleShape,
                         onClick = { onOpenStudio(null) }
                     )
@@ -908,7 +910,7 @@ fun HomeScreen(
                                 .liquidGlass(
                                     backdrop = backdrop,
                                     shape = RoundedCornerShape(50),
-                                    useOpticalLens = appSettings.liquidGlassLens,
+                                    useOpticalLens = useOpticalLens,
                                     surfaceAlpha = 0.32f
                                 )
                                 .clip(RoundedCornerShape(50))
@@ -1058,7 +1060,7 @@ fun HomeScreen(
                                     .liquidGlass(
                                         backdrop = backdrop,
                                         shape = CircleShape,
-                                        useOpticalLens = appSettings.liquidGlassLens,
+                                        useOpticalLens = useOpticalLens,
                                         surfaceAlpha = 0.16f
                                     )
                                     .clip(CircleShape)
@@ -1088,7 +1090,7 @@ fun HomeScreen(
                                     .liquidGlass(
                                         backdrop = backdrop,
                                         shape = CircleShape,
-                                        useOpticalLens = appSettings.liquidGlassLens,
+                                        useOpticalLens = useOpticalLens,
                                         surfaceAlpha = 0.16f
                                     )
                                     .clip(CircleShape)

@@ -414,8 +414,12 @@ fun StudioScreen(
         }
     }
 
-    val hasImage = wallpaperData.originalImagePath != null && File(wallpaperData.originalImagePath).exists()
-    val hasSubjectCutout = wallpaperData.foregroundImagePath != null && File(wallpaperData.foregroundImagePath).exists()
+    val hasImage = remember(wallpaperData.originalImagePath) {
+        wallpaperData.originalImagePath != null && File(wallpaperData.originalImagePath).exists()
+    }
+    val hasSubjectCutout = remember(wallpaperData.foregroundImagePath) {
+        wallpaperData.foregroundImagePath != null && File(wallpaperData.foregroundImagePath).exists()
+    }
     var wakeReplayToken by remember { mutableIntStateOf(0) }
     var chargeReplayToken by remember { mutableIntStateOf(0) }
     LaunchedEffect(selectedTabIndex) {
@@ -543,7 +547,7 @@ fun StudioScreen(
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 20.dp, vertical = 10.dp)
-                        .liquidGlass(backdrop = backdrop, shape = pillShape, useOpticalLens = true)
+                        .liquidGlass(backdrop = backdrop, shape = pillShape, useOpticalLens = appSettings.liquidGlassLens)
                         .padding(horizontal = 18.dp, vertical = 11.dp)
                 ) {
                     Text(
@@ -567,12 +571,12 @@ fun StudioScreen(
                     .background(AppColors.PrimaryBg)
             ) {
                 val origPath = wallpaperData.originalImagePath
-                if (origPath != null && File(origPath).exists()) {
+                if (hasImage && origPath != null) {
                     val ambientRequest = remember(origPath) {
                         ImageRequest.Builder(context)
                             .data(File(origPath))
-                            .size(256)
-                            .crossfade(true)
+                            .size(128)
+                            .crossfade(false)
                             .build()
                     }
                     Image(
@@ -581,7 +585,7 @@ fun StudioScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .blur(64.dp)
+                            .blur(28.dp)
                             .alpha(0.30f)
                     )
                     // Subtle top-to-bottom vignette so preview & controls keep high contrast
@@ -1054,10 +1058,13 @@ fun StudioScreen(
                                 backdrop = backdrop,
                                 shape = innerShape,
                                 useOpticalLens = appSettings.liquidGlassLens,
-                                surfaceAlpha = 0.22f
+                                surfaceAlpha = 0.22f,
+                                blurRadiusDp = 12f
                             )
                             .clip(innerShape)
                     ) {
+                        // Inner scrolling chips use lightweight sheen glass instead of 40+ nested live GPU blurs
+                        CompositionLocalProvider(LocalAppBackdrop provides null) {
                         when (selectedTabIndex) {
                             0 -> BasicsTabContent(
                                 config = wallpaperConfig,
@@ -1123,6 +1130,7 @@ fun StudioScreen(
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
                                 }
                             )
+                        }
                         }
                     }
                 }
@@ -1827,7 +1835,7 @@ private fun TypographyTabContent(
 ) {
     val haptic = LocalHapticFeedback.current
     var colorPickerTarget by remember { mutableStateOf<String?>(null) }
-    val hasLockImage = lockImagePath != null && File(lockImagePath).exists()
+    val hasLockImage = remember(lockImagePath) { lockImagePath != null && File(lockImagePath).exists() }
 
     Column(
         modifier = Modifier
