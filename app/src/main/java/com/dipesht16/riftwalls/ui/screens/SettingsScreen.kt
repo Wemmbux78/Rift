@@ -480,12 +480,7 @@ fun SettingsScreen(
                                     val device = "${Build.MANUFACTURER} ${Build.MODEL}"
                                     val androidVer = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
                                     val appVer = BuildConfig.VERSION_NAME
-                                    val body = Uri.encode("Device: $device
-OS: $androidVer
-App: Shift v$appVer
-
-Describe the issue or suggestion:
-")
+                                    val body = Uri.encode("Device: $device\nOS: $androidVer\nApp: Shift v$appVer\n\nDescribe the issue or suggestion:\n")
                                     openUrl("https://github.com/dipesht16/Rift/issues/new?body=$body")
                                 }
                             )
