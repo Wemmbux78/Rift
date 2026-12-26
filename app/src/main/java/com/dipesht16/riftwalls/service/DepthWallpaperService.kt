@@ -111,6 +111,8 @@ class DepthWallpaperService : WallpaperService() {
         private var cachedClockFontName: String? = null
         private var cachedDateTypeface: Typeface? = null
         private var cachedDateFontName: String? = null
+        private var cachedCustomTextTypeface: Typeface? = null
+        private var cachedCustomTextFontName: String? = null
 
         private var canvasWidth: Int = 0
         private var canvasHeight: Int = 0
@@ -659,7 +661,8 @@ class DepthWallpaperService : WallpaperService() {
             if (!::config.isInitialized) return
             val hasBgWake = config.wakeWallpaperMotion != "off"
             val hasFgWake = config.wakeSubjectMotion != "off" && (config.wakeSubjectMotion != "sync" || hasBgWake)
-            if (config.wakeClockStyle == "off" && !hasBgWake && !hasFgWake) return
+            val hasCustomTextWake = config.customTextEnabled && config.customText.isNotBlank() && config.customTextAnimStyle != "off"
+            if (config.wakeClockStyle == "off" && !hasBgWake && !hasFgWake && !hasCustomTextWake) return
             if (powerManager?.isPowerSaveMode == true) return
             val isLockedNow = keyguardManager?.isKeyguardLocked == true
             if (!isLockedNow) return
@@ -758,6 +761,15 @@ class DepthWallpaperService : WallpaperService() {
                 cachedDateTypeface = FontHelper.getTypeface(this@DepthWallpaperService, name)
             }
             return cachedDateTypeface!!
+        }
+
+        private fun resolveCustomTextTypeface(): Typeface {
+            val name = config.customTextFont
+            if (cachedCustomTextFontName != name || cachedCustomTextTypeface == null) {
+                cachedCustomTextFontName = name
+                cachedCustomTextTypeface = FontHelper.getTypeface(this@DepthWallpaperService, name)
+            }
+            return cachedCustomTextTypeface!!
         }
 
         private fun loadConfigAndBitmaps() {
@@ -900,8 +912,11 @@ class DepthWallpaperService : WallpaperService() {
             val density = resources.displayMetrics.density
             val tf = resolveClockTypeface()
             // Warm date typeface cache too if date or custom text is enabled
-            if (config.showDate || config.customTextEnabled) {
+            if (config.showDate) {
                 resolveDateTypeface()
+            }
+            if (config.customTextEnabled) {
+                resolveCustomTextTypeface()
             }
 
             clockPaint.apply {
@@ -1062,12 +1077,20 @@ class DepthWallpaperService : WallpaperService() {
                     rawSubjMode == "sync" -> config.wakeWallpaperDurationMs.coerceIn(500, 5000).toFloat()
                     else -> config.wakeSubjectDurationMs.coerceIn(500, 5000).toFloat()
                 }
-                val maxWakeDurMs = maxOf(clockDurMs, bgWallDurMs, fgWallDurMs)
+                val hasCustomTextWake = config.customTextEnabled && config.customText.isNotBlank() && config.customTextAnimStyle != "off"
+                val customTextDelayMs = if (hasCustomTextWake) config.customTextAnimDelayMs.coerceIn(0, 2000).toFloat() else 0f
+                val customTextDurMs = if (hasCustomTextWake) config.customTextAnimDurationMs.coerceIn(500, 5000).toFloat() else 0f
+                val customTextTotalMs = if (hasCustomTextWake) customTextDelayMs + customTextDurMs else 0f
+
+                val maxWakeDurMs = maxOf(clockDurMs, bgWallDurMs, fgWallDurMs, customTextTotalMs)
                 if (isWakeAnimating && wakeElapsedMs >= maxWakeDurMs) isWakeAnimating = false
 
                 val wakeT = if (isWakeAnimating && clockDurMs > 0f) (wakeElapsedMs / clockDurMs).coerceIn(0f, 1f) else 1f
                 val bgWallT = if (isWakeAnimating && bgWallDurMs > 0f) (wakeElapsedMs / bgWallDurMs).coerceIn(0f, 1f) else 1f
                 val fgWallT = if (isWakeAnimating && fgWallDurMs > 0f) (wakeElapsedMs / fgWallDurMs).coerceIn(0f, 1f) else 1f
+                val customTextT = if (isWakeAnimating && hasCustomTextWake && customTextDurMs > 0f) {
+                    ((wakeElapsedMs - customTextDelayMs) / customTextDurMs).coerceIn(0f, 1f)
+                } else 1f
 
                 // Quartic ease-out: quick start, long gentle settle
                 val invWake = 1f - wakeT
@@ -1478,11 +1501,12 @@ class DepthWallpaperService : WallpaperService() {
                         val batteryPct = if (config.customText.contains("{BATTERY}", ignoreCase = true)) {
                             ClockGlassRenderer.readBatteryPercent(this@DepthWallpaperService)
                         } else null
-                        val hudTypeface = resolveDateTypeface()
-                        if (clockAlpha < 0.999f) {
+                        val customTypeface = resolveCustomTextTypeface()
+                        val customFadeAlpha = if (fadingOutLockClock) (1f - unlockProgress).coerceIn(0f, 1f) else 1f
+                        if (customFadeAlpha < 0.999f) {
                             canvas.saveLayerAlpha(
                                 0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(),
-                                (clockAlpha * 255).toInt().coerceIn(0, 255)
+                                (customFadeAlpha * 255).toInt().coerceIn(0, 255)
                             )
                         }
                         canvas.save()
@@ -1494,13 +1518,14 @@ class DepthWallpaperService : WallpaperService() {
                             density = density,
                             rawText = config.customText,
                             config = config,
-                            typeface = hudTypeface,
+                            typeface = customTypeface,
                             backgroundBitmap = backgroundBitmap,
                             batteryPercent = batteryPct,
-                            animPhase = animPhase
+                            animPhase = animPhase,
+                            animProgress = customTextT
                         )
                         canvas.restore()
-                        if (clockAlpha < 0.999f) canvas.restore()
+                        if (customFadeAlpha < 0.999f) canvas.restore()
                     }
                 }
 

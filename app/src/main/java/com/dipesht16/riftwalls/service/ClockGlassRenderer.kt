@@ -22,6 +22,7 @@ import com.dipesht16.riftwalls.data.model.StickerItem
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
 import java.util.Calendar
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -405,7 +406,8 @@ object ClockGlassRenderer {
         typeface: Typeface,
         backgroundBitmap: Bitmap?,
         batteryPercent: Int? = null,
-        animPhase: Float = 0f
+        animPhase: Float = 0f,
+        animProgress: Float = 1f
     ) {
         if (canvasWidth <= 0 || canvasHeight <= 0 || !config.customTextEnabled) return
         val resolved = rawText
@@ -413,6 +415,11 @@ object ClockGlassRenderer {
             .let { if (config.customTextAllCaps) it.uppercase() else it }
             .trim()
         if (resolved.isEmpty()) return
+
+        val animStyle = config.customTextAnimStyle
+        val t = animProgress.coerceIn(0f, 1f)
+        val animActive = animStyle != "off" && t < 0.999f
+        if (animActive && t <= 0.001f) return // Hidden cleanly during Start Delay
 
         val widthScale = (canvasWidth / 360f).coerceAtLeast(0.25f)
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -428,6 +435,101 @@ object ClockGlassRenderer {
         val fm = textPaint.fontMetrics
         val centerY = y + (fm.ascent + fm.descent) / 2f
 
+        var tx = 0f
+        var ty = 0f
+        var sx = 1f
+        var sy = 1f
+        var rotDeg = 0f
+        var animAlpha = 1f
+        var clipRectBox: android.graphics.RectF? = null
+
+        if (animActive) {
+            val inv = 1f - t
+            val eased = 1f - inv * inv * inv * inv
+            val rem = 1f - eased
+            when (animStyle) {
+                "fade" -> {
+                    animAlpha = eased
+                }
+                "rise" -> {
+                    ty = canvasHeight * 0.044f * rem
+                    val s = 0.94f + 0.06f * eased
+                    sx = s
+                    sy = s
+                    animAlpha = (0.12f + 0.88f * eased).coerceIn(0f, 1f)
+                }
+                "drop" -> {
+                    val springY = exp(-5.8f * t) * cos(6.2f * t)
+                    ty = -canvasHeight * 0.044f * springY
+                    val s = 0.95f + 0.05f * eased
+                    sx = s
+                    sy = s
+                    animAlpha = (0.15f + 0.85f * (t * 2.2f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                }
+                "slide_left" -> {
+                    tx = canvasWidth * 0.14f * rem
+                    animAlpha = (0.10f + 0.90f * eased).coerceIn(0f, 1f)
+                }
+                "slide_right" -> {
+                    tx = -canvasWidth * 0.14f * rem
+                    animAlpha = (0.10f + 0.90f * eased).coerceIn(0f, 1f)
+                }
+                "pop" -> {
+                    val rawPop = 1f - 0.24f * exp(-6.5f * t) * cos(7.5f * t)
+                    sx = rawPop
+                    sy = rawPop
+                    animAlpha = (0.20f + 0.80f * (t * 2.4f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                }
+                "elastic" -> {
+                    val rawBounce = 1f - 0.36f * exp(-4.8f * t) * cos(10.5f * t)
+                    sx = rawBounce
+                    sy = rawBounce
+                    animAlpha = (0.15f + 0.85f * (t * 2.6f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                }
+                "zoom_focus" -> {
+                    val s = 1f + 0.28f * rem
+                    sx = s
+                    sy = s
+                    animAlpha = (0.12f + 0.88f * eased).coerceIn(0f, 1f)
+                }
+                "expand_x" -> {
+                    sx = 0.36f + 0.64f * eased
+                    sy = 1f + 0.06f * rem
+                    animAlpha = (0.18f + 0.82f * eased).coerceIn(0f, 1f)
+                }
+                "curtain" -> {
+                    val pad = 12f * widthScale
+                    val top = y + fm.ascent - pad
+                    val bottom = y + fm.descent + pad
+                    val fullH = (bottom - top).coerceAtLeast(1f)
+                    val clipTop = bottom - fullH * eased
+                    clipRectBox = android.graphics.RectF(0f, clipTop, canvasWidth.toFloat(), bottom + pad)
+                    ty = canvasHeight * 0.018f * rem
+                    animAlpha = (0.40f + 0.60f * eased).coerceIn(0f, 1f)
+                }
+                "typewriter" -> {
+                    val totalW = textPaint.measureText(resolved)
+                    val charCount = (resolved.length * t).roundToInt().coerceIn(0, resolved.length)
+                    if (charCount == 0) return
+                    val revealedW = textPaint.measureText(resolved, 0, charCount)
+                    val startX = x - totalW / 2f
+                    val pad = 10f * widthScale
+                    clipRectBox = android.graphics.RectF(
+                        startX - pad,
+                        y + fm.ascent - pad,
+                        startX + revealedW + (2f * widthScale),
+                        y + fm.descent + pad
+                    )
+                }
+                "tilt" -> {
+                    sy = 0.22f + 0.78f * eased
+                    sx = 0.94f + 0.06f * eased
+                    rotDeg = -7.5f * rem
+                    animAlpha = (0.15f + 0.85f * eased).coerceIn(0f, 1f)
+                }
+            }
+        }
+
         val hasGradient = config.clockGradientEnabled && config.secondaryColor != null
         val animOffset = if (config.animatedGradientEnabled) {
             (sin(animPhase * Math.PI * 2.0) * 65.0).toFloat()
@@ -442,6 +544,18 @@ object ClockGlassRenderer {
             clockLineSpacing = 1f
         )
 
+        val alphaLayerCount = if (animAlpha < 0.999f) {
+            canvas.saveLayerAlpha(
+                0f, 0f, canvasWidth.toFloat(), canvasHeight.toFloat(),
+                (animAlpha * 255f).roundToInt().coerceIn(0, 255)
+            )
+        } else -1
+        val savedTransform = canvas.save()
+        clipRectBox?.let { canvas.clipRect(it) }
+        if (tx != 0f || ty != 0f) canvas.translate(tx, ty)
+        if (rotDeg != 0f) canvas.rotate(rotDeg, x, centerY)
+        if (sx != 1f || sy != 1f) canvas.scale(sx, sy, x, centerY)
+
         if (!config.liquidGlassClockEnabled) {
             if (hasGradient) {
                 textPaint.shader = LinearGradient(
@@ -454,6 +568,8 @@ object ClockGlassRenderer {
             }
             textPaint.setShadowLayer(4f * widthScale, 0f, 2f * widthScale, Color.argb(150, 0, 0, 0))
             canvas.drawText(resolved, x, y, textPaint)
+            canvas.restoreToCount(savedTransform)
+            if (alphaLayerCount >= 0) canvas.restoreToCount(alphaLayerCount)
             return
         }
 
@@ -507,6 +623,8 @@ object ClockGlassRenderer {
                 gradientEndpoints = gradEndpoints
             )
         }
+        canvas.restoreToCount(savedTransform)
+        if (alphaLayerCount >= 0) canvas.restoreToCount(alphaLayerCount)
     }
 
     fun readBatteryPercent(context: android.content.Context): Int {
