@@ -139,10 +139,13 @@ fun WallpaperPreview(
     val activeChargeTier = if (config.chargingSpeedModeEnabled) previewChargeTier else ChargingEffectRenderer.TIER_DEFAULT
     val activeChargeStyle = ChargingEffectRenderer.resolveStyle(config, activeChargeTier)
     val chargeLayer = config.chargingLayer
-    val hasSubjectLayer = config.depthEnabled &&
-        data.originalImagePath != null &&
-        data.foregroundImagePath != null &&
-        File(data.foregroundImagePath).exists()
+    val hasOriginalFile = remember(data.originalImagePath) {
+        data.originalImagePath != null && File(data.originalImagePath).exists()
+    }
+    val hasForegroundFile = remember(data.foregroundImagePath) {
+        data.foregroundImagePath != null && File(data.foregroundImagePath).exists()
+    }
+    val hasSubjectLayer = config.depthEnabled && hasOriginalFile && hasForegroundFile
     val chargePlaying = chargeT < 0.999f && activeChargeStyle != "off"
     val wholeSceneRefraction = chargePlaying && (chargeLayer == "both" || !hasSubjectLayer)
     val bgOnlyRefraction = chargePlaying && chargeLayer == "bg_only" && hasSubjectLayer
@@ -438,7 +441,7 @@ fun WallpaperPreview(
             }
 
             // Layer 1: Background Image or Placeholder
-            if (data.originalImagePath != null && File(data.originalImagePath).exists()) {
+            if (hasOriginalFile && data.originalImagePath != null) {
                 val bgRequest = remember(data.originalImagePath, coilTargetWidthPx) {
                     ImageRequest.Builder(context)
                         .data(File(data.originalImagePath))
