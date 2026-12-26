@@ -57,6 +57,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -123,8 +124,10 @@ fun WallpaperPreview(
 
     val chargeFx = remember { ChargingEffectRenderer() }
     val chargeAnim = remember { Animatable(1f) }
+    var handledChargeToken by remember { mutableIntStateOf(chargeReplayToken) }
     LaunchedEffect(chargeReplayToken) {
-        if (chargeReplayToken > 0) {
+        if (chargeReplayToken > 0 && chargeReplayToken != handledChargeToken) {
+            handledChargeToken = chargeReplayToken
             chargeAnim.snapTo(0f)
             chargeAnim.animateTo(
                 1f,
@@ -203,8 +206,10 @@ fun WallpaperPreview(
             }
             val totalMs = maxOf(clockDurMs, bgWallDurMs, fgWallDurMs, 1)
             val wakeAnim = remember { Animatable(1f) }
+            var handledWakeToken by remember { mutableIntStateOf(wakeReplayToken) }
             LaunchedEffect(wakeReplayToken) {
-                if (wakeReplayToken > 0) {
+                if (wakeReplayToken > 0 && wakeReplayToken != handledWakeToken) {
+                    handledWakeToken = wakeReplayToken
                     wakeAnim.snapTo(0f)
                     wakeAnim.animateTo(1f, animationSpec = tween(durationMillis = totalMs, easing = LinearEasing))
                 }
