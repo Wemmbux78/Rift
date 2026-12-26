@@ -100,6 +100,7 @@ class DepthWallpaperService : WallpaperService() {
         // Lock-to-Home morph
         private var isMorphing = false
         private var morphPlayed = false
+        private var homeZoomAlpha = 1f // Home clock visibility while the launcher zooms
         private var morphStartNanos = 0L
         private var morphFrameNanos = 0L
         private val morphCallback = object : Choreographer.FrameCallback {
@@ -123,6 +124,7 @@ class DepthWallpaperService : WallpaperService() {
         private fun startMorph() {
             if (!isVisible || morphPlayed) return
             morphPlayed = true
+            homeZoomAlpha = 1f
             if (powerManager?.isPowerSaveMode == true) return
             stopWakeLoop()
             isUnlockAnimating = false
@@ -150,7 +152,8 @@ class DepthWallpaperService : WallpaperService() {
             HomeMorphRenderer.draw(
                 canvas, this@DepthWallpaperService, canvasWidth, canvasHeight, config, progress,
                 backgroundBitmap, if (config.depthEnabled) foregroundBitmap else null,
-                homeBackgroundBitmap, activeToneFilter()
+                homeBackgroundBitmap, activeToneFilter(),
+                if (isMorphing) 1f else homeZoomAlpha
             ) { c ->
                 ClockGlassRenderer.drawStickersLayer(c, canvasWidth, canvasHeight, config.stickers, "behind_subject", ::resolveStickerBitmap)
                 ClockGlassRenderer.drawStickersLayer(c, canvasWidth, canvasHeight, config.stickers, "in_front", ::resolveStickerBitmap)
@@ -299,6 +302,7 @@ class DepthWallpaperService : WallpaperService() {
                         lastWakeTriggerMs = 0L
                         stopMorph()
                         morphPlayed = false
+                        homeZoomAlpha = 1f
                         pendingWakeOnVisible = true
                         wasLocked = true
                         // Leave a Lock Screen frame ready for the next wake
@@ -384,9 +388,23 @@ class DepthWallpaperService : WallpaperService() {
                 isUnlockAnimating = false
                 stopWakeLoop()
                 stopMorph()
+                homeZoomAlpha = 1f
                 unregisterGyroSensor()
                 handler.removeCallbacks(updateRunnable)
                 handler.removeCallbacks(midnightRunnable)
+            }
+        }
+
+        // App drawer, recents and overlays zoom the wallpaper (Android 11+)
+        override fun onZoomChanged(zoom: Float) {
+            super.onZoomChanged(zoom)
+            val alpha = (1f - zoom / 0.15f).coerceIn(0f, 1f)
+            if (alpha == homeZoomAlpha) return
+            homeZoomAlpha = alpha
+            // Only the unlocked Home scene is affected; the morph draws its own frames
+            val locked = keyguardManager?.isKeyguardLocked ?: false
+            if (isVisible && morphActive() && !isMorphing && !wasLocked && !locked) {
+                drawWallpaper()
             }
         }
 

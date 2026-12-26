@@ -28,6 +28,7 @@ object HomeMorphRenderer {
         lockFg: Bitmap?,
         homeBg: Bitmap?,
         tone: ColorFilter?,
+        homeClockAlpha: Float = 1f,
         lockExtras: (Canvas) -> Unit = {}
     ) {
         if (w <= 0 || h <= 0) return
@@ -135,7 +136,7 @@ object HomeMorphRenderer {
         if (split) lockClock(ClockDrawPass.FRONT_ONLY)
         faded(lockAlpha) { lockExtras(canvas) }
 
-        faded(e) {
+        faded(e * homeClockAlpha) {
             canvas.save()
             canvas.translate(cx, cy)
             canvas.scale(curW / homeW, curH / homeH)
