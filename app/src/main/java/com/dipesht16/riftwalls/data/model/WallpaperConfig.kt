@@ -123,6 +123,8 @@ data class WallpaperConfig(
     val homeClockOpacity: Float = 1.0f,
     val homeClockOutline: Boolean = false,
     val homeClockShadow: Boolean = false,
+    val chargingStyle: String = "off", // "off" | "water_wave" | "shockwave" | "aurora" | "shimmer"
+    val chargingDurationMs: Int = 2000,
     val wakeClockDurationMs: Int = 1000,
     val wakeWallpaperDurationMs: Int = 1000,
 
@@ -194,6 +196,8 @@ data class WallpaperConfig(
             putFloat("homeClockOpacity", homeClockOpacity)
             putBoolean("homeClockOutline", homeClockOutline)
             putBoolean("homeClockShadow", homeClockShadow)
+            putString("chargingStyle", chargingStyle)
+            putInt("chargingDurationMs", chargingDurationMs)
             putInt("wakeClockDurationMs", wakeClockDurationMs)
             putInt("wakeWallpaperDurationMs", wakeWallpaperDurationMs)
             putFloat("photoScale", photoScale)
@@ -382,6 +386,8 @@ data class WallpaperConfig(
                 homeClockOpacity = prefs.getFloat("homeClockOpacity", 1.0f),
                 homeClockOutline = prefs.getBoolean("homeClockOutline", false),
                 homeClockShadow = prefs.getBoolean("homeClockShadow", false),
+                chargingStyle = prefs.getString("chargingStyle", "off") ?: "off",
+                chargingDurationMs = prefs.getInt("chargingDurationMs", 2000),
                 wakeClockDurationMs = prefs.getInt("wakeClockDurationMs", 1000),
                 wakeWallpaperDurationMs = prefs.getInt("wakeWallpaperDurationMs", 1000),
                 separateHomeFraming = prefs.getBoolean("separateHomeFraming", false),
