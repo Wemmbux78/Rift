@@ -183,6 +183,92 @@ object FileManager {
             destFile.absolutePath
         }
 
+    /**
+     * Imports a user-supplied transparent PNG/WebP subject cutout, preserving full alpha
+     * and applying the exact same center-crop framing as [createCenterCroppedCanvas] so it
+     * aligns pixel-for-pixel over the original background image.
+     */
+    suspend fun saveCustomSubjectPngFromUri(
+        context: Context,
+        uri: Uri,
+        targetScreenW: Int,
+        targetScreenH: Int
+    ): String = withContext(Dispatchers.IO) {
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOpts)
+        }
+        val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
+            try {
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } catch (_: Exception) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+        } ?: ExifInterface.ORIENTATION_NORMAL
+
+        val srcW = boundsOpts.outWidth
+        val srcH = boundsOpts.outHeight
+        val reqW = (targetScreenW * 2).coerceAtLeast(1440)
+        val reqH = (targetScreenH * 2).coerceAtLeast(2560)
+        var inSampleSize = 1
+        if (srcW > reqW || srcH > reqH) {
+            val halfW = srcW / 2
+            val halfH = srcH / 2
+            while (halfW / inSampleSize >= reqW && halfH / inSampleSize >= reqH) {
+                inSampleSize *= 2
+            }
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            this.inSampleSize = inSampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        } ?: throw IllegalStateException("Failed to decode subject PNG")
+
+        val oriented = applyExifOrientation(rawBitmap, orientation)
+        if (oriented != rawBitmap) rawBitmap.recycle()
+
+        val screenW = targetScreenW.coerceAtLeast(1)
+        val screenH = targetScreenH.coerceAtLeast(1)
+        val targetAspect = screenW.toFloat() / screenH.toFloat()
+        val srcAspect = oriented.width.toFloat() / oriented.height.toFloat()
+
+        val finalBitmap = if (kotlin.math.abs(srcAspect - targetAspect) < 0.01f && oriented.width <= 1800) {
+            oriented
+        } else {
+            val srcRect = if (srcAspect > targetAspect) {
+                val cropW = (oriented.height * targetAspect).toInt().coerceIn(1, oriented.width)
+                val left = (oriented.width - cropW) / 2
+                android.graphics.Rect(left, 0, left + cropW, oriented.height)
+            } else {
+                val cropH = (oriented.width / targetAspect).toInt().coerceIn(1, oriented.height)
+                val top = (oriented.height - cropH) / 2
+                android.graphics.Rect(0, top, oriented.width, top + cropH)
+            }
+            val outW = screenW.coerceAtMost(1440)
+            val outH = (outW * (screenH.toFloat() / screenW.toFloat())).toInt().coerceAtLeast(1)
+            val outBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(outBitmap)
+            canvas.drawBitmap(
+                oriented,
+                srcRect,
+                android.graphics.Rect(0, 0, outW, outH),
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            )
+            oriented.recycle()
+            outBitmap
+        }
+
+        val savedPath = saveForegroundBitmap(context, finalBitmap, "custom")
+        finalBitmap.recycle()
+        savedPath
+    }
+
     suspend fun saveForegroundBitmap(context: Context, bitmap: Bitmap, suffix: String = ""): String =
         withContext(Dispatchers.IO) {
             val wallpapersDir = getAppDirectory(context)
