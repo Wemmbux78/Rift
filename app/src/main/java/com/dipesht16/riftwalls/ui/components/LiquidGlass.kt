@@ -43,37 +43,70 @@ fun Modifier.liquidGlass(
         AppColors.SecondaryBg.copy(alpha = surfaceAlpha)
     }
 
-    // Ultra-lightweight frosted glass look for scrolling chips/cards, reduced blur mode, or Android < 13
+    // Zero-GPU-blur smoked-glass gradient fallback (used when Dynamic Blur is OFF, on inner scrolling chips, or Android < 13)
     if (!enabled || backdrop == null) {
-        val topSheen = if (isSelected) {
-            AppColors.AccentGold.copy(alpha = 0.28f)
-        } else if (AppColors.IsLight) {
-            Color.White.copy(alpha = (surfaceAlpha + 0.16f).coerceAtMost(0.75f))
-        } else {
-            Color.White.copy(alpha = (surfaceAlpha * 0.42f).coerceIn(0.08f, 0.18f))
+        val isOverlayOrContainer = backdrop != null
+        val fillBrush = when {
+            isSelected && AppColors.IsLight -> Brush.verticalGradient(
+                listOf(
+                    Color(0xFFFFF6DE).copy(alpha = 0.96f),
+                    Color(0xFFF6E2AE).copy(alpha = 0.98f)
+                )
+            )
+            isSelected -> Brush.verticalGradient(
+                listOf(
+                    Color(0xFF3E3216).copy(alpha = if (isOverlayOrContainer) 0.97f else 0.94f),
+                    Color(0xFF241D0C).copy(alpha = if (isOverlayOrContainer) 0.98f else 0.96f)
+                )
+            )
+            AppColors.IsLight && isOverlayOrContainer -> Brush.verticalGradient(
+                listOf(
+                    Color(0xFFFCFDFF).copy(alpha = 0.97f),
+                    Color(0xFFF1F4FA).copy(alpha = 0.98f),
+                    Color(0xFFE6EBF4).copy(alpha = 0.99f)
+                )
+            )
+            AppColors.IsLight -> Brush.verticalGradient(
+                listOf(
+                    Color(0xFFFFFFFF).copy(alpha = 0.94f),
+                    Color(0xFFECEFF6).copy(alpha = 0.96f)
+                )
+            )
+            isOverlayOrContainer -> Brush.verticalGradient(
+                // Rich opaque obsidian-slate gradient so bottom sheets, dialogs, dropdowns & bars never bleed through
+                listOf(
+                    Color(0xFF1F2331).copy(alpha = 0.97f),
+                    Color(0xFF141722).copy(alpha = 0.98f),
+                    Color(0xFF0C0E15).copy(alpha = 0.99f)
+                )
+            )
+            else -> Brush.verticalGradient(
+                // Elevated dark-slate gradient for inner chips/buttons inside cards (zero blur cost, clear separation)
+                listOf(
+                    Color(0xFF262B3B).copy(alpha = 0.93f),
+                    Color(0xFF1A1E2A).copy(alpha = 0.95f)
+                )
+            )
         }
-        val bottomFill = if (isSelected) {
-            AppColors.AccentGold.copy(alpha = 0.14f)
-        } else {
-            AppColors.SecondaryBg.copy(alpha = (surfaceAlpha + 0.14f).coerceAtMost(0.62f))
-        }
+
         val borderBrush = if (isSelected) {
             Brush.verticalGradient(
                 listOf(
-                    AppColors.AccentGold.copy(alpha = 0.90f),
+                    AppColors.AccentGold.copy(alpha = 0.92f),
                     AppColors.AccentGold.copy(alpha = 0.45f)
                 )
             )
         } else {
             Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (AppColors.IsLight) 0.72f else 0.26f),
-                    Color.White.copy(alpha = if (AppColors.IsLight) 0.28f else 0.08f)
+                    Color.White.copy(alpha = if (AppColors.IsLight) 0.85f else 0.24f),
+                    Color.White.copy(alpha = if (AppColors.IsLight) 0.35f else 0.08f)
                 )
             )
         }
+
         return this
-            .background(Brush.verticalGradient(listOf(topSheen, bottomFill)), shape)
+            .background(fillBrush, shape)
             .border(0.9.dp, borderBrush, shape)
     }
 
