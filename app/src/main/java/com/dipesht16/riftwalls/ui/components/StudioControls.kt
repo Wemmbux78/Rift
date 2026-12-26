@@ -1,6 +1,9 @@
 package com.dipesht16.riftwalls.ui.components
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -32,7 +35,9 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Restore
@@ -45,6 +50,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +58,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,6 +86,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
@@ -1206,6 +1217,7 @@ fun DateSettingsTabContent(
 private fun fontCategoryLabel(category: FontCategory): String = when (category) {
     FontCategory.ALL -> stringResource(R.string.font_cat_all)
     FontCategory.FAVORITES -> category.label
+    FontCategory.CUSTOM -> category.label
     FontCategory.TALL -> stringResource(R.string.font_cat_tall)
     FontCategory.FAMILIES -> stringResource(R.string.font_cat_families)
     FontCategory.MODERN -> stringResource(R.string.font_cat_modern)
@@ -1229,9 +1241,36 @@ fun FontFamilyPickerSection(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val catalog = remember { FontHelper.getFontCatalog(context) }
-    var favoriteIds by remember { mutableStateOf(FontHelper.getFavoriteFontIds(context)) }
+    val scope = rememberCoroutineScope()
+    val customFontsVersion = FontHelper.customFontsVersion
+    val catalog = remember(customFontsVersion) { FontHelper.getFontCatalog(context) }
+    var favoriteIds by remember(customFontsVersion) { mutableStateOf(FontHelper.getFavoriteFontIds(context)) }
     var selectedCategory by remember { mutableStateOf(FontCategory.ALL) }
+    var pendingDeleteFont by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    val fontImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                FontHelper.importCustomFont(context, uri)
+            }
+            result.onSuccess { variant ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                selectedCategory = FontCategory.CUSTOM
+                onFontSelected(variant.id)
+                Toast.makeText(context, "Custom font imported", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(
+                    context,
+                    err.message ?: "Could not import font",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     val filteredFamilies = remember(catalog, selectedCategory, favoriteIds) {
         when (selectedCategory) {
             FontCategory.ALL -> catalog
@@ -1246,7 +1285,7 @@ fun FontFamilyPickerSection(
     }
 
     val fontListState = rememberLazyListState()
-    LaunchedEffect(selectedCategory) {
+    LaunchedEffect(selectedCategory, customFontsVersion, selectedFontId) {
         val idx = filteredFamilies.indexOfFirst { group ->
             group.variants.any { it.id == selectedFontId }
         }
@@ -1255,11 +1294,58 @@ fun FontFamilyPickerSection(
         }
     }
 
-    StudioSectionHeader(
-        title = title,
-        isEnabled = isEnabled,
-        onReset = onReset
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            color = if (isEnabled) AppColors.TextPrimary else AppColors.TextMuted,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        if (isEnabled) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .liquidGlass(shape = RoundedCornerShape(50), surfaceAlpha = 0.16f)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            fontImportLauncher.launch(arrayOf("*/*"))
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Import Custom Font",
+                        tint = AppColors.AccentGold,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Import",
+                        color = AppColors.AccentGold,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                LiquidGlassResetButton(
+                    contentDescription = "Reset $title",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onReset()
+                    }
+                )
+            }
+        }
+    }
     Spacer(modifier = Modifier.height(10.dp))
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1326,22 +1412,55 @@ fun FontFamilyPickerSection(
                 fontSize = 12.sp
             )
         }
+    } else if (filteredFamilies.isEmpty() && selectedCategory == FontCategory.CUSTOM) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(70.dp)
+                .alpha(if (isEnabled) 1f else 0.5f)
+                .clip(RoundedCornerShape(14.dp))
+                .liquidGlass(shape = RoundedCornerShape(14.dp))
+                .clickable(enabled = isEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    fontImportLauncher.launch(arrayOf("*/*"))
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = "Import Custom Font",
+                tint = AppColors.AccentGold,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Tap to import a .ttf or .otf font",
+                color = AppColors.AccentGold,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     } else {
         LazyRow(
             state = fontListState,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(end = 8.dp)
         ) {
-            items(filteredFamilies, key = { it.familyName }) { group ->
+            items(
+                filteredFamilies,
+                key = { "${it.category.name}|${it.familyName}|${it.defaultVariant.id}" }
+            ) { group ->
                 val activeVariant = group.variants.firstOrNull { it.id == selectedFontId }
                     ?: group.variants.firstOrNull { it.id in favoriteIds }
                     ?: group.defaultVariant
                 val isSelected = group.variants.any { it.id == selectedFontId }
                 val isFav = group.variants.any { it.id in favoriteIds }
-                val fontFamily = remember(activeVariant.id) {
+                val isCustom = FontHelper.isCustomFontId(activeVariant.id)
+                val fontFamily = remember(activeVariant.id, customFontsVersion) {
                     FontHelper.getComposeFontFamily(context, activeVariant.id)
                 }
-                val displayPreviewText = remember(activeVariant.id, previewText) {
+                val displayPreviewText = remember(activeVariant.id, previewText, customFontsVersion) {
                     if (previewText.contains(':') && !FontHelper.hasGlyph(context, activeVariant.id, ':')) {
                         previewText.replace(":", " ").replace(Regex("\\s+"), " ").trim()
                     } else {
@@ -1379,8 +1498,42 @@ fun FontFamilyPickerSection(
                         },
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(horizontal = 8.dp)
+                            .padding(
+                                start = 8.dp,
+                                end = 8.dp,
+                                bottom = if (isCustom) 10.dp else 0.dp
+                            )
                     )
+                    if (isCustom) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .clip(CircleShape)
+                                .clickable(enabled = isEnabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    pendingDeleteFont = activeVariant.id to group.familyName
+                                }
+                                .padding(5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Remove custom font",
+                                tint = AppColors.TextMuted,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        Text(
+                            text = group.familyName,
+                            color = AppColors.TextSecondary,
+                            fontSize = 9.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(start = 6.dp, end = 6.dp, bottom = 4.dp)
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -1406,6 +1559,44 @@ fun FontFamilyPickerSection(
                 }
             }
         }
+    }
+
+    pendingDeleteFont?.let { (deleteId, deleteName) ->
+        LiquidGlassAlertDialog(
+            onDismissRequest = { pendingDeleteFont = null },
+            title = {
+                Text(
+                    text = "Remove Custom Font",
+                    color = AppColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Remove \"$deleteName\" from your imported fonts?",
+                    color = AppColors.TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val wasSelected = selectedFontId == deleteId
+                        FontHelper.deleteCustomFont(context, deleteId)
+                        favoriteIds = FontHelper.getFavoriteFontIds(context)
+                        pendingDeleteFont = null
+                        if (wasSelected) onReset()
+                    }
+                ) {
+                    Text("Remove", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteFont = null }) {
+                    Text("Cancel", color = AppColors.TextSecondary)
+                }
+            }
+        )
     }
 
     if (selectedFamilyGroup != null && selectedFamilyGroup.variants.size > 1) {
