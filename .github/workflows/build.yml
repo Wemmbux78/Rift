@@ -4,6 +4,10 @@ on:
   push:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,11 +36,11 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace
+      - name: Build optimized release APK
+        run: gradle :app:assembleRelease --stacktrace
 
       - name: Save APK
         uses: actions/upload-artifact@v6
         with:
-          name: rift-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: shift-release-apk
+          path: app/build/outputs/apk/release/*.apk
