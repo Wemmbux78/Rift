@@ -13,6 +13,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,12 +78,61 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
         }
+        enableMaxRefreshRate()
         setContent {
             val initialTheme = remember { AppSettings.load(this).appTheme }
             var currentTheme by remember { mutableStateOf(initialTheme) }
             DepthXTheme(themeId = currentTheme) {
-                DepthXApp(onThemeChanged = { currentTheme = it })
+                DepthXApp(
+                    onThemeChanged = { currentTheme = it },
+                    onSplashFinished = { enableMaxRefreshRate() }
+                )
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        enableMaxRefreshRate()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enableMaxRefreshRate()
+        }
+    }
+
+    /**
+     * Locks the Activity window to the highest native refresh rate (e.g. 120Hz on One UI)
+     * matching the current display resolution, preventing adaptive drops to 60Hz after splash video playback.
+     */
+    private fun enableMaxRefreshRate() {
+        try {
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return
+            val currentMode = activeDisplay.mode
+            val bestMode = activeDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: activeDisplay.supportedModes.maxByOrNull { it.refreshRate }
+                ?: return
+            val params = window.attributes
+            if (params.preferredDisplayModeId != bestMode.modeId ||
+                params.preferredRefreshRate != bestMode.refreshRate
+            ) {
+                params.preferredDisplayModeId = bestMode.modeId
+                params.preferredRefreshRate = bestMode.refreshRate
+                window.attributes = params
+            }
+        } catch (_: Exception) {
         }
     }
 }
@@ -98,7 +148,10 @@ private object Routes {
 }
 
 @Composable
-private fun DepthXApp(onThemeChanged: (String) -> Unit) {
+private fun DepthXApp(
+    onThemeChanged: (String) -> Unit,
+    onSplashFinished: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
@@ -124,16 +177,16 @@ private fun DepthXApp(onThemeChanged: (String) -> Unit) {
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
-            slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Left, tween(300))
+            slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Left, tween(220, easing = FastOutSlowInEasing))
         },
         exitTransition = {
-            slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Left, tween(300))
+            slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Left, tween(220, easing = FastOutSlowInEasing))
         },
         popEnterTransition = {
-            slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(300))
+            slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(220, easing = FastOutSlowInEasing))
         },
         popExitTransition = {
-            slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(300))
+            slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(220, easing = FastOutSlowInEasing))
         }
     ) {
         composable(Routes.HOME) {
@@ -288,7 +341,10 @@ private fun DepthXApp(onThemeChanged: (String) -> Unit) {
     }
 
     if (showSplash) {
-        DepthSplashOverlay(onFinished = { showSplash = false })
+        DepthSplashOverlay(onFinished = {
+            showSplash = false
+            onSplashFinished()
+        })
     }
     }
 }
