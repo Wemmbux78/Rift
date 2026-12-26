@@ -24,8 +24,8 @@ android {
         applicationId = "com.dipesht16.riftwalls"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.1.8"
+        versionCode = 12
+        versionName = "2.1.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -56,12 +56,12 @@ android {
             buildConfigField("String", "DEBUG_CATALOG_TOKEN", "\"$debugCatalogToken\"")
         }
         release {
+            // Personal Shift build: keep .mod app ID & fixed keystore so Release updates in-place with all data intact
+            applicationIdSuffix = ".mod"
+            signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "DEBUG_CATALOG_TOKEN", "\"\"")
             isMinifyEnabled = true
-            val ksFile = file("release.jks")
-            if (ksFile.exists()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -81,10 +81,11 @@ android {
 
     splits {
         abi {
+            // Personal build for arm64-v8a devices only (faster builds & ~4x smaller artifact download)
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = true
+            include("arm64-v8a")
+            isUniversalApk = false
         }
     }
 
