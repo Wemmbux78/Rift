@@ -155,6 +155,10 @@ data class WallpaperConfig(
     val customTextSize: Float = 0.036f,
     val customTextColor: Int = -1,
     val customTextAllCaps: Boolean = false,
+    val customTextFont: String = "Roboto",
+    val customTextAnimStyle: String = "off", // "off" | "fade" | "rise" | "drop" | "slide_left" | "slide_right" | "pop" | "elastic" | "zoom_focus" | "expand_x" | "curtain" | "typewriter" | "tilt"
+    val customTextAnimDurationMs: Int = 1000,
+    val customTextAnimDelayMs: Int = 0,
 
     // Custom Stickers (user-imported PNG/WebP or cutout stickers cached on device)
     val stickers: List<StickerItem> = emptyList()
@@ -292,6 +296,10 @@ data class WallpaperConfig(
             putFloat("customTextSize", customTextSize)
             putInt("customTextColor", customTextColor)
             putBoolean("customTextAllCaps", customTextAllCaps)
+            putString("customTextFont", customTextFont)
+            putString("customTextAnimStyle", customTextAnimStyle)
+            putInt("customTextAnimDurationMs", customTextAnimDurationMs)
+            putInt("customTextAnimDelayMs", customTextAnimDelayMs)
             putString("stickersJson", stickerJson.encodeToString(stickers))
 
             commit()
@@ -431,6 +439,10 @@ data class WallpaperConfig(
                 customTextSize = prefs.getFloat("customTextSize", 0.036f),
                 customTextColor = prefs.getInt("customTextColor", -1),
                 customTextAllCaps = prefs.getBoolean("customTextAllCaps", false),
+                customTextFont = prefs.getString("customTextFont", prefs.getString("dateFont", "Roboto") ?: "Roboto") ?: "Roboto",
+                customTextAnimStyle = prefs.getString("customTextAnimStyle", "off") ?: "off",
+                customTextAnimDurationMs = prefs.getInt("customTextAnimDurationMs", 1000),
+                customTextAnimDelayMs = prefs.getInt("customTextAnimDelayMs", 0),
                 stickers = try {
                     val raw = prefs.getString("stickersJson", null)
                     if (!raw.isNullOrBlank()) stickerJson.decodeFromString<List<StickerItem>>(raw) else emptyList()
