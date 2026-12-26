@@ -2,23 +2,22 @@ package com.dipesht16.riftwalls.ui.screens
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
@@ -31,11 +30,15 @@ import com.dipesht16.riftwalls.service.BitmapLoader
 import com.dipesht16.riftwalls.service.HomeMorphRenderer
 import com.dipesht16.riftwalls.ui.components.DepthSliderRow
 import com.dipesht16.riftwalls.ui.components.FontFamilyPickerSection
+import com.dipesht16.riftwalls.ui.components.ImageColorPickerDialog
+import com.dipesht16.riftwalls.ui.components.PickFromImageButton
+import com.dipesht16.riftwalls.ui.components.StudioColorPickerRow
 import com.dipesht16.riftwalls.ui.components.StudioToggleRow
 import com.dipesht16.riftwalls.ui.components.liquidGlass
 import com.dipesht16.riftwalls.ui.theme.AppColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.roundToInt
 
 @Composable
@@ -78,8 +81,13 @@ fun HomeClockTabContent(
     onConfigChanged: (WallpaperConfig) -> Unit,
     onShow: (Float) -> Unit,
     onPlay: () -> Unit,
-    onMessage: (String) -> Unit
+    onMessage: (String) -> Unit,
+    lockImagePath: String? = null
 ) {
+    val context = LocalContext.current
+    var showImageColorPicker by remember { mutableStateOf(false) }
+    var activePickerImagePath by remember { mutableStateOf<String?>(null) }
+
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
     ) {
@@ -126,27 +134,31 @@ fun HomeClockTabContent(
         ChipRow(listOf("HH:MM", "HH.MM", "HH MM", "HHMM"), config.homeClockFormat, isEnabled) {
             onShow(1f); onConfigChanged(config.copy(homeClockFormat = it))
         }
-        Label("Color")
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            listOf(0xFFFFFFFF, 0xFF000000, 0xFFBDBDBD, 0xFFFFD166, 0xFFFF5A5F, 0xFF4EA8FF, 0xFF6EE7B7, 0xFFF9A8D4)
-                .forEach { value ->
-                    val argb = value.toInt()
-                    Box(
-                        Modifier.size(34.dp).clip(CircleShape).background(Color(argb))
-                            .border(
-                                if (config.homeClockColor == argb) 3.dp else 1.dp,
-                                if (config.homeClockColor == argb) AppColors.AccentGold else Color.Gray,
-                                CircleShape
-                            )
-                            .clickable(enabled = isEnabled) {
-                                onShow(1f); onConfigChanged(config.copy(homeClockColor = argb))
-                            }
-                    )
-                }
-        }
+
+        Spacer(Modifier.height(14.dp))
+        StudioColorPickerRow(
+            title = "Color",
+            selectedColor = config.homeClockColor,
+            defaultColor = -1,
+            isEnabled = isEnabled,
+            onColorSelected = {
+                onShow(1f)
+                onConfigChanged(config.copy(homeClockColor = it))
+            }
+        )
+        Spacer(Modifier.height(8.dp))
+        val homeBgPath = WallpaperConfig.getHomeBackgroundPath(context)?.takeIf { File(it).exists() }
+        val hasPickerImage = homeBgPath != null || (lockImagePath != null && File(lockImagePath).exists())
+        PickFromImageButton(
+            label = if (homeBgPath != null) "Pick Color from Home Wallpaper" else "Pick Color from Image",
+            isEnabled = isEnabled && hasPickerImage,
+            onClick = {
+                val latestHome = WallpaperConfig.getHomeBackgroundPath(context)?.takeIf { File(it).exists() }
+                activePickerImagePath = latestHome ?: lockImagePath
+                if (activePickerImagePath != null) showImageColorPicker = true
+            }
+        )
+
         Spacer(Modifier.height(10.dp))
         StudioToggleRow("Outline", "Hollow digits", config.homeClockOutline, isEnabled) {
             onShow(1f); onConfigChanged(config.copy(homeClockOutline = it))
@@ -162,6 +174,19 @@ fun HomeClockTabContent(
             isEnabled = isEnabled,
             onReset = { onConfigChanged(config.copy(homeFontFamily = "Roboto")) },
             onFontSelected = { onShow(1f); onConfigChanged(config.copy(homeFontFamily = it)) }
+        )
+    }
+
+    if (showImageColorPicker && activePickerImagePath != null) {
+        ImageColorPickerDialog(
+            imagePath = activePickerImagePath,
+            initialColor = config.homeClockColor,
+            onDismiss = { showImageColorPicker = false },
+            onColorPicked = { picked ->
+                showImageColorPicker = false
+                onShow(1f)
+                onConfigChanged(config.copy(homeClockColor = picked))
+            }
         )
     }
 }

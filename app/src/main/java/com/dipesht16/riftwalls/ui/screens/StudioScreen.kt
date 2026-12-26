@@ -123,6 +123,8 @@ import com.dipesht16.riftwalls.ui.components.WallpaperApplyTarget
 import com.dipesht16.riftwalls.ui.components.DateTabContent
 import com.dipesht16.riftwalls.ui.components.DepthSliderRow
 import com.dipesht16.riftwalls.ui.components.FontFamilyPickerSection
+import com.dipesht16.riftwalls.ui.components.ImageColorPickerDialog
+import com.dipesht16.riftwalls.ui.components.PickFromImageButton
 import com.dipesht16.riftwalls.ui.components.LiquidGlassAlertDialog
 import com.dipesht16.riftwalls.ui.components.LiquidGlassIconButton
 import com.dipesht16.riftwalls.ui.components.LiquidGlassPillBar
@@ -979,7 +981,7 @@ fun StudioScreen(
                                 onEditingHomeFramingChange = { editingHomeFraming = it },
                                 onConfigChanged = onConfigChanged
                             )
-                            1 -> TypographyTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            1 -> TypographyTabContent(wallpaperConfig, hasImage, wallpaperData.originalImagePath, onConfigChanged)
                             2 -> EffectsTabContent(
                                 config = wallpaperConfig,
                                 isEnabled = hasImage,
@@ -1012,7 +1014,8 @@ fun StudioScreen(
                                 onMessage = { msg ->
                                     homeRefresh++
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
-                                }
+                                },
+                                lockImagePath = wallpaperData.originalImagePath
                             )
                             6 -> StickersTabContent(
                                 config = wallpaperConfig,
@@ -1501,9 +1504,12 @@ private fun BasicsTabContent(
 private fun TypographyTabContent(
     config: WallpaperConfig,
     isEnabled: Boolean,
+    lockImagePath: String?,
     onConfigChanged: (WallpaperConfig) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    var colorPickerTarget by remember { mutableStateOf<String?>(null) }
+    val hasLockImage = lockImagePath != null && File(lockImagePath).exists()
 
     Column(
         modifier = Modifier
@@ -1611,6 +1617,12 @@ private fun TypographyTabContent(
                         onConfigChanged(config.copy(fontColor = it, clockGradientEnabled = false))
                     }
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                PickFromImageButton(
+                    label = "Pick Color from Image",
+                    isEnabled = isEnabled && hasLockImage,
+                    onClick = { colorPickerTarget = "font" }
+                )
             }
             1 -> {
                 StudioColorPickerRow(
@@ -1620,6 +1632,12 @@ private fun TypographyTabContent(
                     isEnabled = isEnabled,
                     onColorSelected = { onConfigChanged(config.copy(hourColor = it)) }
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                PickFromImageButton(
+                    label = "Pick Hour Color from Image",
+                    isEnabled = isEnabled && hasLockImage,
+                    onClick = { colorPickerTarget = "hour" }
+                )
                 Spacer(modifier = Modifier.height(10.dp))
                 StudioColorPickerRow(
                     title = stringResource(R.string.studio_minute_color),
@@ -1627,6 +1645,12 @@ private fun TypographyTabContent(
                     defaultColor = -1,
                     isEnabled = isEnabled,
                     onColorSelected = { onConfigChanged(config.copy(minuteColor = it)) }
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                PickFromImageButton(
+                    label = "Pick Minute Color from Image",
+                    isEnabled = isEnabled && hasLockImage,
+                    onClick = { colorPickerTarget = "minute" }
                 )
             }
             else -> {
@@ -1672,6 +1696,24 @@ private fun TypographyTabContent(
                         )
                     }
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PickFromImageButton(
+                        label = "Pick Start",
+                        isEnabled = isEnabled && hasLockImage,
+                        onClick = { colorPickerTarget = "grad_start" },
+                        modifier = Modifier.weight(1f)
+                    )
+                    PickFromImageButton(
+                        label = "Pick End",
+                        isEnabled = isEnabled && hasLockImage,
+                        onClick = { colorPickerTarget = "grad_end" },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
@@ -1791,6 +1833,31 @@ private fun TypographyTabContent(
         }
 
         if (!isEnabled) UnlockControlsHint()
+    }
+
+    val activeTarget = colorPickerTarget
+    if (activeTarget != null && hasLockImage) {
+        val initial = when (activeTarget) {
+            "hour" -> config.hourColor
+            "minute" -> config.minuteColor
+            "grad_end" -> config.secondaryColor ?: 0xFFFF00C8.toInt()
+            else -> config.fontColor
+        }
+        ImageColorPickerDialog(
+            imagePath = lockImagePath,
+            initialColor = initial,
+            onDismiss = { colorPickerTarget = null },
+            onColorPicked = { picked ->
+                colorPickerTarget = null
+                when (activeTarget) {
+                    "font" -> onConfigChanged(config.copy(fontColor = picked, clockGradientEnabled = false))
+                    "hour" -> onConfigChanged(config.copy(hourColor = picked))
+                    "minute" -> onConfigChanged(config.copy(minuteColor = picked))
+                    "grad_start" -> onConfigChanged(config.copy(fontColor = picked, clockGradientEnabled = true))
+                    "grad_end" -> onConfigChanged(config.copy(secondaryColor = picked, clockGradientEnabled = true))
+                }
+            }
+        )
     }
 }
 
