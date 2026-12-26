@@ -1801,7 +1801,6 @@ private fun EffectsTabContent(
     onConfigChanged: (WallpaperConfig) -> Unit,
     onReplayWake: () -> Unit,
     onReplayCharge: () -> Unit,
-    onReplayCharge: () -> Unit,
     previewTonePreset: String,
     onPreviewTonePresetChanged: (String) -> Unit
 ) {
