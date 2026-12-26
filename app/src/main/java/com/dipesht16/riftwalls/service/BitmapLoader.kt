@@ -1,6 +1,8 @@
 package com.dipesht16.riftwalls.service
 
+import android.content.Context
 import android.graphics.Bitmap
+import com.dipesht16.riftwalls.data.model.AppSettings
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -11,6 +13,25 @@ import kotlin.math.max
 
 object BitmapLoader {
     private const val TAG = "BitmapLoader"
+
+    /**
+     * Resolves decode dimensions for the live wallpaper according to Settings -> Performance:
+     * - high: supersampled up to 1.25x (max 1620px wide) for crisp zoom/parallax on 4K photos
+     * - balanced: native 1080p cap (saves RAM & battery on 4K sources)
+     * - battery_saver: lightweight 720p cap
+     */
+    fun resolveQualitySize(context: Context, surfaceWidth: Int, surfaceHeight: Int): Pair<Int, Int> {
+        val safeW = surfaceWidth.coerceAtLeast(1)
+        val safeH = surfaceHeight.coerceAtLeast(1)
+        val maxW = when (AppSettings.load(context).qualityPreset) {
+            "high" -> (safeW * 1.25f).toInt().coerceAtMost(1620)
+            "battery_saver" -> minOf(safeW, 720)
+            else -> minOf(safeW, 1080)
+        }
+        val scale = maxW.toFloat() / safeW.toFloat()
+        val outH = (safeH * scale).toInt().coerceAtLeast(1)
+        return maxW to outH
+    }
 
     fun loadOptimizedBitmap(path: String?, targetWidth: Int, targetHeight: Int): Bitmap? {
         if (path.isNullOrEmpty()) return null

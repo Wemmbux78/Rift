@@ -8,6 +8,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
@@ -190,6 +192,10 @@ class ChargingEffectRenderer {
         overlayPaint.isAntiAlias = true
         if (Build.VERSION.SDK_INT >= 29) {
             overlayPaint.blendMode = if (maskedToAlpha) BlendMode.SRC_ATOP else BlendMode.SCREEN
+        } else {
+            overlayPaint.xfermode = PorterDuffXfermode(
+                if (maskedToAlpha) PorterDuff.Mode.SRC_ATOP else PorterDuff.Mode.SCREEN
+            )
         }
 
         val (c1, c2, c3) = tierPalette()
@@ -329,6 +335,10 @@ class ChargingEffectRenderer {
                 sparkPaint.shader = null
                 if (Build.VERSION.SDK_INT >= 29) {
                     sparkPaint.blendMode = if (maskedToAlpha) BlendMode.SRC_ATOP else BlendMode.SCREEN
+                } else {
+                    sparkPaint.xfermode = PorterDuffXfermode(
+                        if (maskedToAlpha) PorterDuff.Mode.SRC_ATOP else PorterDuff.Mode.SCREEN
+                    )
                 }
                 val count = if (tier == TIER_SUPER_FAST) 34 else if (tier == TIER_NORMAL) 18 else 26
                 for (i in 0 until count) {
@@ -424,17 +434,24 @@ class ChargingEffectRenderer {
             }
         }
 
+        fun tierRank(tier: String): Int = when (tier) {
+            TIER_NORMAL -> 1
+            TIER_FAST -> 2
+            TIER_SUPER_FAST -> 3
+            else -> 0
+        }
+
         /**
-         * Detects Normal (<12W), Fast (12-21W), or Super Fast (22W+ / PPS) charging
-         * using Android's sticky ACTION_BATTERY_CHANGED extras + BatteryManager telemetry.
+         * Detects Normal (<12W), Fast (12-19.9W), or Super Fast (20W+ / 25W PPS) charging
+         * using the live ACTION_BATTERY_CHANGED intent (or sticky fallback) + BatteryManager telemetry.
          */
-        fun detectChargingTier(context: Context): String {
+        fun detectChargingTier(context: Context, batteryIntent: Intent? = null): String {
             return try {
-                val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val intent = batteryIntent ?: context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                 val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
                 if (plugged == BatteryManager.BATTERY_PLUGGED_USB) return TIER_NORMAL
 
-                // 1. Negotiated charger capability (accurate even near 100% or in Bypass Charging)
+                // 1. Negotiated charger capability (accurate even above 80% or in Bypass Charging)
                 val rawMaxCur = intent?.getIntExtra("max_charging_current", -1) ?: -1
                 val rawMaxVolt = intent?.getIntExtra("max_charging_voltage", -1) ?: -1
                 var negotiatedWatts = 0f
@@ -451,12 +468,12 @@ class ChargingEffectRenderer {
                     }
                     negotiatedWatts = amps * volts
                 }
-                if (negotiatedWatts >= 22f) return TIER_SUPER_FAST
-                if (negotiatedWatts >= 12.5f) return TIER_FAST
+                if (negotiatedWatts >= 20f) return TIER_SUPER_FAST
+                if (negotiatedWatts >= 12f) return TIER_FAST
 
-                // 2. Samsung-specific battery extras fallback (when standard max_charging_* isn't populated)
+                // 2. Samsung-specific battery extras (PD/PPS super fast online codes)
                 val samsungOnline = intent?.getIntExtra("online", -1) ?: -1
-                if (samsungOnline == 25 || samsungOnline == 27 || samsungOnline == 29) {
+                if (samsungOnline == 25 || samsungOnline == 27 || samsungOnline == 29 || samsungOnline == 30 || samsungOnline == 31) {
                     return TIER_SUPER_FAST
                 }
                 val hvCharger = intent?.getBooleanExtra("hv_charger", false) == true
@@ -469,8 +486,8 @@ class ChargingEffectRenderer {
                     val absCur = abs(rawNow)
                     val ampsNow = if (absCur > 20_000) absCur / 1_000_000f else absCur / 1_000f
                     val liveWatts = ampsNow * (battMv / 1000f)
-                    if (liveWatts >= 18.5f) return TIER_SUPER_FAST
-                    if (liveWatts >= 11.5f) return TIER_FAST
+                    if (liveWatts >= 17.5f) return TIER_SUPER_FAST
+                    if (liveWatts >= 10.5f) return TIER_FAST
                 }
 
                 if (hvCharger || samsungOnline == 10 || samsungOnline == 11) TIER_FAST else TIER_NORMAL

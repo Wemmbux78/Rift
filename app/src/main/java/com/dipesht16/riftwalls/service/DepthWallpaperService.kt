@@ -31,6 +31,7 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
+import com.dipesht16.riftwalls.data.model.AppSettings
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
 import com.dipesht16.riftwalls.ui.theme.FontHelper
 import kotlinx.coroutines.CoroutineScope
@@ -73,12 +74,16 @@ class DepthWallpaperService : WallpaperService() {
         private var loadedFgPath: String? = null
         private var loadedWidth: Int = 0
         private var loadedHeight: Int = 0
+        private var loadedQualityPreset: String? = null
+        private var shadowSrcWidth: Int = 0
+        private var shadowSrcHeight: Int = 0
 
         private var loadingBgPath: String? = null
         private var loadingHomeBgPath: String? = null
         private var loadingFgPath: String? = null
         private var loadingWidth: Int = 0
         private var loadingHeight: Int = 0
+        private var loadingQualityPreset: String? = null
 
         private lateinit var config: WallpaperConfig
         private val clockPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -89,6 +94,7 @@ class DepthWallpaperService : WallpaperService() {
             alpha = 65
         }
         private val destRect = Rect()
+        private val shadowDestRect = Rect()
         private val homeSrcRect = Rect()
         private val skewMatrix = Matrix()
 
@@ -219,7 +225,7 @@ class DepthWallpaperService : WallpaperService() {
             }
         }
 
-        // Charging animation (9 styles, layer targeting, 3-tier speed fade detection)
+        // Charging animation (9 styles, layer targeting, Option B: Instant Start + Live Speed Tier Upgrade)
         private val chargeFx = ChargingEffectRenderer()
         private var isCharging = false
         private var chargeStartNanos = 0L
@@ -227,8 +233,29 @@ class DepthWallpaperService : WallpaperService() {
         private var pendingChargeMs = 0L
         private var activeChargeStyle = "off"
         private var activeChargeTier = ChargingEffectRenderer.TIER_DEFAULT
-        private val chargeDetectRunnable = Runnable {
-            startCharging(allowNegotiationDelay = false)
+        private var isWatchingChargeUpgrade = false
+        private val chargeUpgradeTimeoutRunnable = Runnable {
+            stopChargeUpgradeWatch()
+        }
+        private val chargeUpgradeReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != Intent.ACTION_BATTERY_CHANGED) return
+                if (!::config.isInitialized || !config.chargingSpeedModeEnabled || !isVisible) {
+                    stopChargeUpgradeWatch()
+                    return
+                }
+                val newTier = ChargingEffectRenderer.detectChargingTier(this@DepthWallpaperService, intent)
+                if (ChargingEffectRenderer.tierRank(newTier) > ChargingEffectRenderer.tierRank(activeChargeTier)) {
+                    activeChargeTier = newTier
+                    val upgradedStyle = ChargingEffectRenderer.resolveStyle(config, newTier)
+                    if (upgradedStyle != "off") {
+                        launchChargingLoop(upgradedStyle, newTier)
+                    }
+                    if (newTier == ChargingEffectRenderer.TIER_SUPER_FAST) {
+                        stopChargeUpgradeWatch()
+                    }
+                }
+            }
         }
         private val chargeCallback = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
@@ -238,7 +265,7 @@ class DepthWallpaperService : WallpaperService() {
                 if (isCharging && isVisible && !tooLong) {
                     Choreographer.getInstance().postFrameCallback(this)
                 } else {
-                    stopCharging()
+                    stopChargingLoopOnly()
                     handler.removeCallbacks(updateRunnable)
                     scheduleNextUpdate()
                 }
@@ -247,41 +274,43 @@ class DepthWallpaperService : WallpaperService() {
         private val chargingReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
-                    Intent.ACTION_POWER_CONNECTED -> startCharging(allowNegotiationDelay = true)
+                    Intent.ACTION_POWER_CONNECTED -> startCharging()
                     Intent.ACTION_POWER_DISCONNECTED -> {
-                        handler.removeCallbacks(chargeDetectRunnable)
+                        stopChargeUpgradeWatch()
                         pendingChargeMs = 0L
                     }
                 }
             }
         }
 
-        private fun startCharging(allowNegotiationDelay: Boolean = true) {
-            if (!::config.isInitialized || !ChargingEffectRenderer.isAnyChargingEnabled(config)) return
-            if (powerManager?.isPowerSaveMode == true) return
-            if (!isVisible) {
-                pendingChargeMs = SystemClock.elapsedRealtime()
-                return
+        private fun startChargeUpgradeWatch() {
+            if (isWatchingChargeUpgrade) return
+            try {
+                registerReceiver(chargeUpgradeReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                isWatchingChargeUpgrade = true
+                handler.removeCallbacks(chargeUpgradeTimeoutRunnable)
+                // Watch up to 3.2s for AFC/PD Fast -> PPS Super Fast negotiation, then auto-unregister
+                handler.postDelayed(chargeUpgradeTimeoutRunnable, 3200L)
+            } catch (_: Exception) {
+                isWatchingChargeUpgrade = false
             }
-            handler.removeCallbacks(chargeDetectRunnable)
-            val tier = if (config.chargingSpeedModeEnabled) {
-                ChargingEffectRenderer.detectChargingTier(this@DepthWallpaperService)
-            } else {
-                ChargingEffectRenderer.TIER_DEFAULT
+        }
+
+        private fun stopChargeUpgradeWatch() {
+            handler.removeCallbacks(chargeUpgradeTimeoutRunnable)
+            if (isWatchingChargeUpgrade) {
+                isWatchingChargeUpgrade = false
+                try {
+                    unregisterReceiver(chargeUpgradeReceiver)
+                } catch (_: Exception) {
+                }
             }
-            // Allow ~750ms for USB-C PD / PPS (Fast & Super Fast) handshake before locking in Normal tier
-            if (allowNegotiationDelay && config.chargingSpeedModeEnabled && tier == ChargingEffectRenderer.TIER_NORMAL) {
-                handler.postDelayed(chargeDetectRunnable, 750L)
-                return
-            }
-            val resolvedStyle = ChargingEffectRenderer.resolveStyle(config, tier)
-            if (resolvedStyle == "off") {
-                stopCharging()
-                return
-            }
-            stopCharging()
+        }
+
+        private fun launchChargingLoop(style: String, tier: String) {
+            Choreographer.getInstance().removeFrameCallback(chargeCallback)
             activeChargeTier = tier
-            activeChargeStyle = resolvedStyle
+            activeChargeStyle = style
             isCharging = true
             chargeStartNanos = 0L
             chargeTriggerMs = SystemClock.elapsedRealtime()
@@ -289,13 +318,42 @@ class DepthWallpaperService : WallpaperService() {
             Choreographer.getInstance().postFrameCallback(chargeCallback)
         }
 
-        private fun stopCharging() {
-            handler.removeCallbacks(chargeDetectRunnable)
+        private fun startCharging() {
+            if (!::config.isInitialized || !ChargingEffectRenderer.isAnyChargingEnabled(config)) return
+            if (powerManager?.isPowerSaveMode == true) return
+            if (!isVisible) {
+                pendingChargeMs = SystemClock.elapsedRealtime()
+                return
+            }
+            stopCharging()
+            val tier = if (config.chargingSpeedModeEnabled) {
+                ChargingEffectRenderer.detectChargingTier(this@DepthWallpaperService)
+            } else {
+                ChargingEffectRenderer.TIER_DEFAULT
+            }
+            activeChargeTier = tier
+            val resolvedStyle = ChargingEffectRenderer.resolveStyle(config, tier)
+            if (resolvedStyle != "off") {
+                launchChargingLoop(resolvedStyle, tier)
+            }
+            // Instant Start + Live Upgrade: listen briefly for Fast / Super Fast PPS negotiation
+            if (config.chargingSpeedModeEnabled && tier != ChargingEffectRenderer.TIER_SUPER_FAST) {
+                startChargeUpgradeWatch()
+            }
+        }
+
+        private fun stopChargingLoopOnly() {
             isCharging = false
             activeChargeStyle = "off"
             chargeFx.set("off", 1f)
             Choreographer.getInstance().removeFrameCallback(chargeCallback)
             if (!isWakeAnimating && !isMorphing) setSurfaceFrameRate(0f)
+        }
+
+        private fun stopCharging() {
+            stopChargeUpgradeWatch()
+            stopChargingLoopOnly()
+            activeChargeTier = ChargingEffectRenderer.TIER_DEFAULT
         }
 
         private fun updateChargeProgress() {
@@ -708,20 +766,21 @@ class DepthWallpaperService : WallpaperService() {
 
             if (canvasWidth <= 0 || canvasHeight <= 0) return
 
-            val targetW = canvasWidth
-            val targetH = canvasHeight
+            val qualityPreset = AppSettings.load(this@DepthWallpaperService).qualityPreset
+            val (targetW, targetH) = BitmapLoader.resolveQualitySize(this@DepthWallpaperService, canvasWidth, canvasHeight)
             val targetBgPath = config.backgroundPath
             val targetHomeBgPath = config.homeBackgroundPath
             val targetFgPath = config.foregroundPath
+            val qualityChanged = loadedQualityPreset != qualityPreset
 
             val needBg = (backgroundBitmap == null || backgroundBitmap?.isRecycled == true ||
-                loadedBgPath != targetBgPath || loadedWidth != targetW || loadedHeight != targetH) &&
+                loadedBgPath != targetBgPath || loadedWidth != targetW || loadedHeight != targetH || qualityChanged) &&
                 !targetBgPath.isNullOrEmpty()
             val needHomeBg = (homeBackgroundBitmap == null || homeBackgroundBitmap?.isRecycled == true ||
-                loadedHomeBgPath != targetHomeBgPath || loadedWidth != targetW || loadedHeight != targetH) &&
+                loadedHomeBgPath != targetHomeBgPath || loadedWidth != targetW || loadedHeight != targetH || qualityChanged) &&
                 !targetHomeBgPath.isNullOrEmpty()
             val needFg = (foregroundBitmap == null || foregroundBitmap?.isRecycled == true ||
-                loadedFgPath != targetFgPath || loadedWidth != targetW || loadedHeight != targetH) &&
+                loadedFgPath != targetFgPath || loadedWidth != targetW || loadedHeight != targetH || qualityChanged) &&
                 !targetFgPath.isNullOrEmpty()
 
             if (!needBg && !needHomeBg && !needFg) {
@@ -750,7 +809,8 @@ class DepthWallpaperService : WallpaperService() {
                 loadingHomeBgPath == targetHomeBgPath &&
                 loadingFgPath == targetFgPath &&
                 loadingWidth == targetW &&
-                loadingHeight == targetH
+                loadingHeight == targetH &&
+                loadingQualityPreset == qualityPreset
             ) {
                 return
             }
@@ -760,6 +820,7 @@ class DepthWallpaperService : WallpaperService() {
             loadingFgPath = targetFgPath
             loadingWidth = targetW
             loadingHeight = targetH
+            loadingQualityPreset = qualityPreset
 
             loadJob?.cancel()
             val density = resources.displayMetrics.density
@@ -796,7 +857,10 @@ class DepthWallpaperService : WallpaperService() {
                 withContext(Dispatchers.Main) {
                     loadingWidth = 0
                     loadingHeight = 0
-                    if (targetW != canvasWidth || targetH != canvasHeight) {
+                    val (currentTargetW, currentTargetH) = BitmapLoader.resolveQualitySize(
+                        this@DepthWallpaperService, canvasWidth, canvasHeight
+                    )
+                    if (targetW != currentTargetW || targetH != currentTargetH) {
                         newBg?.recycle()
                         newHomeBg?.recycle()
                         newFg?.recycle()
@@ -820,10 +884,13 @@ class DepthWallpaperService : WallpaperService() {
                         foregroundShadowBitmap = newShadow
                         shadowOffsetX = newShadowOffsetX
                         shadowOffsetY = newShadowOffsetY
+                        shadowSrcWidth = newFg.width
+                        shadowSrcHeight = newFg.height
                         loadedFgPath = targetFgPath
                     }
                     loadedWidth = targetW
                     loadedHeight = targetH
+                    loadedQualityPreset = qualityPreset
                     drawWallpaper()
                 }
             }
@@ -1602,7 +1669,17 @@ class DepthWallpaperService : WallpaperService() {
                 val shadow = foregroundShadowBitmap
                 if (shadow != null && !shadow.isRecycled) {
                     shadowPaint.alpha = (65 * alpha).toInt().coerceIn(0, 65)
-                    canvas.drawBitmap(shadow, shadowOffsetX, shadowOffsetY, shadowPaint)
+                    val sx = if (shadowSrcWidth > 0) canvasWidth.toFloat() / shadowSrcWidth else 1f
+                    val sy = if (shadowSrcHeight > 0) canvasHeight.toFloat() / shadowSrcHeight else 1f
+                    val left = (shadowOffsetX * sx).toInt()
+                    val top = (shadowOffsetY * sy).toInt()
+                    shadowDestRect.set(
+                        left,
+                        top,
+                        left + (shadow.width * sx).toInt(),
+                        top + (shadow.height * sy).toInt()
+                    )
+                    canvas.drawBitmap(shadow, null, shadowDestRect, shadowPaint)
                     shadowPaint.alpha = 65
                 }
                 destRect.set(0, 0, canvasWidth, canvasHeight)
