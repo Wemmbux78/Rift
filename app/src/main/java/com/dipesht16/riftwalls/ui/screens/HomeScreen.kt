@@ -224,7 +224,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val repo = remember { ProjectRepository(context) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val appSettings = remember { AppSettings.load(context) }
+    var appSettings by remember { mutableStateOf(AppSettings.load(context)) }
     val backdrop = rememberLayerBackdrop()
     var awaitingDualLockTip by remember { mutableStateOf(false) }
 
@@ -284,7 +284,9 @@ fun HomeScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                useOpticalLens = AppSettings.load(context).liquidGlassLens
+                val latest = AppSettings.load(context)
+                appSettings = latest
+                useOpticalLens = latest.liquidGlassLens
                 scope.launch { loadProjects() }
             }
         }
