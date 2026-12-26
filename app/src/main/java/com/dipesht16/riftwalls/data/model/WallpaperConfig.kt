@@ -112,6 +112,7 @@ data class WallpaperConfig(
     val wakeClockStyle: String = "stretch", // "off" | "stretch" | "pop" | "rise" | "tilt" | "breathe"
     val wakeWallpaperMotion: String = "zoom_out", // "off" | "zoom_out" | "zoom_in" | "drift" | "rise"
     val homeMorphEnabled: Boolean = false,
+    val homeHideInDrawer: Boolean = false,
     val morphDurationMs: Int = 700,
     val homeClockX: Float = 0.5f,
     val homeClockY: Float = 0.48f,
@@ -185,6 +186,7 @@ data class WallpaperConfig(
             putString("wakeClockStyle", wakeClockStyle)
             putString("wakeWallpaperMotion", wakeWallpaperMotion)
             putBoolean("homeMorphEnabled", homeMorphEnabled)
+            putBoolean("homeHideInDrawer", homeHideInDrawer)
             putInt("morphDurationMs", morphDurationMs)
             putFloat("homeClockX", homeClockX)
             putFloat("homeClockY", homeClockY)
@@ -375,6 +377,7 @@ data class WallpaperConfig(
                 wakeClockStyle = prefs.getString("wakeClockStyle", "stretch") ?: "stretch",
                 wakeWallpaperMotion = prefs.getString("wakeWallpaperMotion", "zoom_out") ?: "zoom_out",
                 homeMorphEnabled = prefs.getBoolean("homeMorphEnabled", false),
+                homeHideInDrawer = prefs.getBoolean("homeHideInDrawer", false),
                 morphDurationMs = prefs.getInt("morphDurationMs", 700),
                 homeClockX = prefs.getFloat("homeClockX", 0.5f),
                 homeClockY = prefs.getFloat("homeClockY", 0.48f),
