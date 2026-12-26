@@ -422,10 +422,12 @@ fun StudioScreen(
     }
     var wakeReplayToken by remember { mutableIntStateOf(0) }
     var chargeReplayToken by remember { mutableIntStateOf(0) }
+    var customTextReplayToken by remember { mutableIntStateOf(0) }
     LaunchedEffect(selectedTabIndex) {
         if (selectedTabIndex == 7) {
             wakeReplayToken = 0
             chargeReplayToken = 0
+            customTextReplayToken = 0
         }
     }
     var previewChargeTier by remember { mutableStateOf(ChargingEffectRenderer.TIER_DEFAULT) }
@@ -737,6 +739,7 @@ fun StudioScreen(
                         showGrid = appSettings.showGrid,
                         wakeReplayToken = wakeReplayToken,
                         chargeReplayToken = chargeReplayToken,
+                        customTextReplayToken = customTextReplayToken,
                         previewChargeTier = previewChargeTier,
                         previewHomeFraming = editingHomeFraming && wallpaperConfig.separateHomeFraming,
                         previewTonePreset = previewTonePreset,
@@ -1097,7 +1100,12 @@ fun StudioScreen(
                                 onPreviewTonePresetChanged = { previewTonePreset = it }
                             )
                             3 -> TransformTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                            4 -> DateTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            4 -> DateTabContent(
+                                config = wallpaperConfig,
+                                isEnabled = hasImage,
+                                onConfigChanged = onConfigChanged,
+                                onReplayCustomText = { customTextReplayToken++ }
+                            )
                             5 -> DateSettingsTabContent(wallpaperConfig, hasImage, onConfigChanged)
                             7 -> HomeClockTabContent(
                                 config = wallpaperConfig,
