@@ -488,7 +488,7 @@ fun SettingsScreen(
                                 title = stringResource(R.string.settings_star_github),
                                 subtitle = stringResource(R.string.settings_star_github_sub),
                                 showChevron = true,
-                                onClick = { openUrl("https://github.com/dipesht16/Rift") }
+                                onClick = { openUrl("https://github.com/Wemmbux78/Rift") }
                             )
                             SettingsDivider()
                             SettingsActionRow(
@@ -496,7 +496,7 @@ fun SettingsScreen(
                                 title = stringResource(R.string.settings_community),
                                 subtitle = stringResource(R.string.settings_community_sub),
                                 showChevron = true,
-                                onClick = { openUrl("https://github.com/dipesht16/Rift/discussions") }
+                                onClick = { openUrl("https://github.com/Wemmbux78/Rift/discussions") }
                             )
                             SettingsDivider()
                             SettingsActionRow(
@@ -509,7 +509,7 @@ fun SettingsScreen(
                                     val androidVer = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
                                     val appVer = BuildConfig.VERSION_NAME
                                     val body = Uri.encode("Device: $device\nOS: $androidVer\nApp: Shift v$appVer\n\nDescribe the issue or suggestion:\n")
-                                    openUrl("https://github.com/dipesht16/Rift/issues/new?body=$body")
+                                    openUrl("https://github.com/Wemmbux78/Rift/issues/new?body=$body")
                                 }
                             )
                             SettingsDivider()
@@ -581,7 +581,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.Center
                             ) {
                                 Text(
-                                    text = "${stringResource(R.string.settings_email)}: fesity6515@gmail.com",
+                                    text = "${stringResource(R.string.settings_email)}: thesahilb12@gmail.com",
                                     color = AppColors.AccentGold,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
@@ -590,13 +590,13 @@ fun SettingsScreen(
                                         .clickable {
                                             try {
                                                 val mailIntent = Intent(Intent.ACTION_SENDTO).apply {
-                                                    data = Uri.parse("mailto:fesity6515@gmail.com")
+                                                    data = Uri.parse("mailto:thesahilb12@gmail.com")
                                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                                 }
                                                 context.startActivity(mailIntent)
                                             } catch (_: Exception) {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                cm?.setPrimaryClip(ClipData.newPlainText("Email", "fesity6515@gmail.com"))
+                                                cm?.setPrimaryClip(ClipData.newPlainText("Email", "thesahilb12@gmail.com"))
                                                 scope.launch { snackbarHostState.showSnackbar(emailCopiedMsg) }
                                             }
                                         }
