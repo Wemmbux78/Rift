@@ -271,29 +271,25 @@ fun HomeScreen(
     var useOpticalLens by remember { mutableStateOf(AppSettings.load(context).liquidGlassLens) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    suspend fun loadProjects() {
+        val list = repo.getAllProjects()
+        projects = if (sortMode == "name") {
+            list.sortedBy { it.name.lowercase() }
+        } else {
+            list.sortedByDescending { it.createdAtMillis }
+        }
+        isLoading = false
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 useOpticalLens = AppSettings.load(context).liquidGlassLens
+                scope.launch { loadProjects() }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    suspend fun loadProjects() {
-        val list = repo.getAllProjects()
-        val sorted = if (sortMode == "name") {
-            list.sortedBy { it.name.lowercase() }
-        } else {
-            list
-        }
-        projects = if (sorted.any { it.isActive }) {
-            sorted.sortedByDescending { it.isActive }
-        } else {
-            sorted
-        }
-        isLoading = false
     }
 
     var offlineToastShown by remember { mutableStateOf(false) }

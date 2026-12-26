@@ -197,9 +197,19 @@ fun StudioScreen(
             isDownloadingModel = downloading
         }
     }
+    LaunchedEffect(savedProjectId) {
+        val id = savedProjectId ?: return@LaunchedEffect
+        repo.getAllProjects().find { it.id == id }?.let { latest ->
+            savedProjectRecord = latest
+        }
+    }
     var initialData by remember { mutableStateOf(wallpaperData) }
     var initialConfig by remember { mutableStateOf(wallpaperConfig) }
-    val hasUnsavedChanges = wallpaperData != initialData || wallpaperConfig != initialConfig
+    val hasUnsavedChanges = savedProjectRecord?.let { saved ->
+        wallpaperData.originalImagePath != saved.originalImagePath ||
+            wallpaperData.foregroundImagePath != saved.foregroundImagePath ||
+            WallpaperProject.encodeConfig(wallpaperConfig) != saved.configJson
+    } ?: (wallpaperData != initialData || wallpaperConfig != initialConfig)
     val backdrop = rememberLayerBackdrop()
     val tabScrollState = rememberScrollState()
     val tabBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
@@ -1219,17 +1229,18 @@ fun StudioScreen(
                 scope.launch {
                     isLoading = true
                     loadingText = "Applying wallpaper..."
-                    val result = WallpaperApplier.apply(
-                        context = context,
-                        data = wallpaperData,
-                        config = wallpaperConfig,
-                        target = target
-                    )
-                    result.onSuccess { msg ->
-                        val activeId = savedProjectId
-                        if (activeId != null) {
-                            val prev = savedProjectRecord
-                            if (prev != null && hasUnsavedChanges) {
+                    val activeId = savedProjectId
+                    if (activeId != null) {
+                        val prev = repo.getAllProjects().find { it.id == activeId } ?: savedProjectRecord
+                        if (prev != null) {
+                            val encodedConfig = WallpaperProject.encodeConfig(wallpaperConfig)
+                            val needsUpdate =
+                                wallpaperData.originalImagePath != prev.originalImagePath ||
+                                    wallpaperData.foregroundImagePath != prev.foregroundImagePath ||
+                                    encodedConfig != prev.configJson ||
+                                    prev.thumbnailPath.isNullOrBlank() ||
+                                    !File(prev.thumbnailPath).exists()
+                            if (needsUpdate) {
                                 val thumbPath = withContext(Dispatchers.Default) {
                                     val bmp = renderProjectThumbnail(context, wallpaperData, wallpaperConfig)
                                     bmp?.let {
@@ -1244,13 +1255,23 @@ fun StudioScreen(
                                     isActive = true,
                                     originalImagePath = wallpaperData.originalImagePath,
                                     foregroundImagePath = wallpaperData.foregroundImagePath,
-                                    configJson = WallpaperProject.encodeConfig(wallpaperConfig)
+                                    configJson = encodedConfig
                                 )
                                 repo.saveProject(updatedProject)
                                 savedProjectRecord = updatedProject
                                 initialData = wallpaperData
                                 initialConfig = wallpaperConfig
                             }
+                        }
+                    }
+                    val result = WallpaperApplier.apply(
+                        context = context,
+                        data = wallpaperData,
+                        config = wallpaperConfig,
+                        target = target
+                    )
+                    result.onSuccess { msg ->
+                        if (activeId != null) {
                             repo.setActive(activeId)
                             savedProjectRecord = savedProjectRecord?.copy(isActive = true)
                             onProjectSaved()
