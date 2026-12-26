@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Rift</string>
+    <string name="app_name">Shift</string>
     <string name="wallpaper_description">Depth effect wallpaper with customizable clock</string>
 
     <!-- Navigation & Home -->
@@ -212,7 +212,7 @@
     <string name="settings_clear_cache">Clear Cache</string>
     <string name="settings_clear_cache_sub">Remove temporary files · %1$s</string>
     <string name="settings_star_github">Star on GitHub</string>
-    <string name="settings_star_github_sub">Support Rift with a star</string>
+    <string name="settings_star_github_sub">Support Shift with a star</string>
     <string name="settings_community">Community &amp; Setups</string>
     <string name="settings_community_sub">Share lockscreens &amp; request wallpapers</string>
     <string name="settings_report_bug">Report a Bug</string>
@@ -220,7 +220,7 @@
     <string name="settings_privacy">Privacy Policy</string>
     <string name="settings_privacy_sub">On-device processing, zero tracking</string>
     <string name="settings_licenses">Open-source Licenses</string>
-    <string name="settings_licenses_sub">Third-party libraries used in Rift</string>
+    <string name="settings_licenses_sub">Third-party libraries used in Shift</string>
     <string name="settings_version">Version</string>
     <string name="settings_reset_all">Reset All Settings</string>
     <string name="settings_reset_all_sub">Restore default preferences</string>
@@ -287,16 +287,16 @@
     <string name="guide_samsung_3">Tap the Lock Screen preview, select the stock clock, and hide or minimize it. Save your layout.</string>
     <string name="guide_xiaomi_summary">MIUI &amp; HyperOS lock screen styles</string>
     <string name="guide_xiaomi_1">Open Settings → Lock Screen (or Themes → Lock Style) and pick the smallest or minimal clock layout.</string>
-    <string name="guide_xiaomi_2">Turn off Wallpaper Carousel / Glance if it overrides Rift Walls on the lock screen.</string>
-    <string name="guide_xiaomi_3">Set Rift Walls Battery Saver to No restrictions and enable Autostart for reliable updates.</string>
+    <string name="guide_xiaomi_2">Turn off Wallpaper Carousel / Glance if it overrides Shift Walls on the lock screen.</string>
+    <string name="guide_xiaomi_3">Set Shift Walls Battery Saver to No restrictions and enable Autostart for reliable updates.</string>
     <string name="guide_vivo_summary">Minimize stock lock clock style</string>
     <string name="guide_vivo_1">Open Settings → Lock screen &amp; wallpaper → Lock screen settings.</string>
-    <string name="guide_vivo_2">Choose the smallest/top-aligned clock style so it doesn\'t overlap Rift\'s depth clock.</string>
-    <string name="guide_vivo_3">Set Rift Walls battery usage to Unrestricted in App Info.</string>
+    <string name="guide_vivo_2">Choose the smallest/top-aligned clock style so it doesn\'t overlap Shift\'s depth clock.</string>
+    <string name="guide_vivo_3">Set Shift Walls battery usage to Unrestricted in App Info.</string>
     <string name="guide_other_summary">Stock Android options</string>
     <string name="guide_other_1">Stock Android doesn\'t offer an official toggle or ADB key to fully hide the lock screen clock without root.</string>
     <string name="guide_other_2">Open Settings → Display → Lock screen (or Wallpaper &amp; style) and choose the smallest clock size.</string>
-    <string name="guide_other_3">Move Rift\'s depth clock slightly lower in Studio so both clocks sit cleanly without overlapping.</string>
+    <string name="guide_other_3">Move Shift\'s depth clock slightly lower in Studio so both clocks sit cleanly without overlapping.</string>
     <string name="msg_adb_copied">ADB command copied to clipboard</string>
     <string name="crop_title">Crop Photo</string>
     <string name="crop_hint">Screen %1$d×%2$d • Drag, pinch, or double-tap to zoom</string>
