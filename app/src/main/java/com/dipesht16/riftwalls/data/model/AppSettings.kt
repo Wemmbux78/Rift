@@ -17,8 +17,15 @@ data class AppSettings(
     val appIcon: String = "default" // "default" | "white" | "bw"
 ) {
     fun save(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
+        editPrefs(context).apply()
+    }
+
+    fun saveSync(context: Context) {
+        editPrefs(context).commit()
+    }
+
+    private fun editPrefs(context: Context) =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_QUALITY_PRESET, qualityPreset)
             .putBoolean(KEY_UPDATE_EVERY_MINUTE, updateEveryMinute)
             .putBoolean(KEY_USE_24_HOUR, use24Hour)
@@ -27,8 +34,6 @@ data class AppSettings(
             .putBoolean(KEY_REDUCE_DYNAMIC_BLUR, reduceDynamicBlur)
             .putString(KEY_APP_THEME, appTheme)
             .putString(KEY_APP_ICON, appIcon)
-            .apply()
-    }
 
     companion object {
         private const val PREFS_NAME = "app_settings"
