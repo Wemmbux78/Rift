@@ -1,5 +1,7 @@
 package com.dipesht16.riftwalls.ui.components
 
+import com.dipesht16.riftwalls.service.ChargingEffectRenderer
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -110,16 +112,34 @@ fun WallpaperPreview(
     showFrame: Boolean = true,
     showGrid: Boolean = false,
     wakeReplayToken: Int = 0,
+    chargeReplayToken: Int = 0,
     previewHomeFraming: Boolean = false,
     previewTonePreset: String = "auto"
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
 
+    val chargeFx = remember { ChargingEffectRenderer() }
+    val chargeAnim = remember { Animatable(1f) }
+    LaunchedEffect(chargeReplayToken) {
+        if (chargeReplayToken > 0) {
+            chargeAnim.snapTo(0f)
+            chargeAnim.animateTo(
+                1f,
+                animationSpec = tween(config.chargingDurationMs.coerceIn(1000, 5000), easing = LinearEasing)
+            )
+        }
+    }
+    val chargeT = if (chargeReplayToken > 0) chargeAnim.value else 1f
+
     val previewContent: @Composable () -> Unit = {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    chargeFx.set(config.chargingStyle, chargeT)
+                    renderEffect = chargeFx.refraction(size.width, size.height)?.asComposeRenderEffect()
+                }
                 .background(AppColors.SecondaryBg)
         ) {
             val widthPx = with(density) { maxWidth.toPx() }
@@ -424,18 +444,23 @@ fun WallpaperPreview(
                         }
                 ) {
                     drawIntoCanvas { canvas ->
-                        ClockGlassRenderer.drawClockLayer(
-                            canvas = canvas.nativeCanvas,
-                            canvasWidth = size.width.roundToInt(),
-                            canvasHeight = size.height.roundToInt(),
-                            density = densityPx,
-                            timeText = timeText,
-                            config = config,
-                            typeface = typeface,
-                            backgroundBitmap = bgForClock,
-                            pass = clockPass,
-                            animPhase = animPhase
-                        )
+                        val drawDigits: () -> Unit = {
+                            ClockGlassRenderer.drawClockLayer(
+                                canvas = canvas.nativeCanvas,
+                                canvasWidth = size.width.roundToInt(),
+                                canvasHeight = size.height.roundToInt(),
+                                density = densityPx,
+                                timeText = timeText,
+                                config = config,
+                                typeface = typeface,
+                                backgroundBitmap = bgForClock,
+                                pass = clockPass,
+                                animPhase = animPhase
+                            )
+                        }
+                        drawDigits()
+                        chargeFx.set(config.chargingStyle, chargeT)
+                        chargeFx.digits(canvas.nativeCanvas, size.height.roundToInt(), drawDigits)
                     }
                 }
             }
@@ -468,6 +493,15 @@ fun WallpaperPreview(
                             targetLayer = "behind_subject",
                             resolveBitmap = { path -> stickerBitmapMap[path] }
                         )
+                    }
+                }
+            }
+
+            if (chargeT < 1f) {
+                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawIntoCanvas { canvas ->
+                        chargeFx.set(config.chargingStyle, chargeT)
+                        chargeFx.behindSubject(canvas.nativeCanvas)
                     }
                 }
             }
@@ -525,18 +559,23 @@ fun WallpaperPreview(
                         }
                 ) {
                     drawIntoCanvas { canvas ->
-                        ClockGlassRenderer.drawClockLayer(
-                            canvas = canvas.nativeCanvas,
-                            canvasWidth = size.width.roundToInt(),
-                            canvasHeight = size.height.roundToInt(),
-                            density = densityPx,
-                            timeText = timeText,
-                            config = config,
-                            typeface = typeface,
-                            backgroundBitmap = bgForClock,
-                            pass = ClockDrawPass.FRONT_ONLY,
-                            animPhase = animPhase
-                        )
+                        val drawDigits: () -> Unit = {
+                            ClockGlassRenderer.drawClockLayer(
+                                canvas = canvas.nativeCanvas,
+                                canvasWidth = size.width.roundToInt(),
+                                canvasHeight = size.height.roundToInt(),
+                                density = densityPx,
+                                timeText = timeText,
+                                config = config,
+                                typeface = typeface,
+                                backgroundBitmap = bgForClock,
+                                pass = ClockDrawPass.FRONT_ONLY,
+                                animPhase = animPhase
+                            )
+                        }
+                        drawDigits()
+                        chargeFx.set(config.chargingStyle, chargeT)
+                        chargeFx.digits(canvas.nativeCanvas, size.height.roundToInt(), drawDigits)
                     }
                 }
             }
