@@ -1,11 +1,12 @@
 package com.dipesht16.riftwalls.ui.screens
 
+import android.app.Activity
 import android.app.WallpaperManager
+import android.provider.MediaStore
 import android.content.ComponentName
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -249,9 +250,26 @@ fun StudioScreen(
     val currentWallpaperData by androidx.compose.runtime.rememberUpdatedState(wallpaperData)
     val currentWallpaperConfig by androidx.compose.runtime.rememberUpdatedState(wallpaperConfig)
 
+    fun launchGalleryImagePicker(launcher: androidx.activity.result.ActivityResultLauncher<Intent>) {
+        val galleryIntent = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            launcher.launch(galleryIntent)
+        } catch (_: Exception) {
+            val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "image/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            launcher.launch(Intent.createChooser(fallback, "Select Image"))
+        }
+    }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             isLoading = true
@@ -322,8 +340,9 @@ fun StudioScreen(
     }
 
     val subjectPngLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             isLoading = true
@@ -399,6 +418,12 @@ fun StudioScreen(
     val hasSubjectCutout = wallpaperData.foregroundImagePath != null && File(wallpaperData.foregroundImagePath).exists()
     var wakeReplayToken by remember { mutableIntStateOf(0) }
     var chargeReplayToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(selectedTabIndex) {
+        if (selectedTabIndex == 7) {
+            wakeReplayToken = 0
+            chargeReplayToken = 0
+        }
+    }
     var previewChargeTier by remember { mutableStateOf(ChargingEffectRenderer.TIER_DEFAULT) }
     var editingHomeFraming by rememberSaveable { mutableStateOf(false) }
     var previewTonePreset by remember { mutableStateOf("auto") }
@@ -686,7 +711,7 @@ fun StudioScreen(
                         .align(Alignment.CenterHorizontally)
                         .clickable(enabled = !isLoading) {
                             if (!hasImage) {
-                                photoPickerLauncher.launch(arrayOf("image/*"))
+                                launchGalleryImagePicker(photoPickerLauncher)
                             } else {
                                 onOpenPreview()
                             }
@@ -773,7 +798,7 @@ fun StudioScreen(
                         ) {
                             IconButton(
                                 onClick = {
-                                    photoPickerLauncher.launch(arrayOf("image/*"))
+                                    launchGalleryImagePicker(photoPickerLauncher)
                                 },
                                 modifier = Modifier.size(32.dp)
                             ) {
@@ -1042,10 +1067,10 @@ fun StudioScreen(
                                 editingHomeFraming = editingHomeFraming,
                                 onEditingHomeFramingChange = { editingHomeFraming = it },
                                 onPickOriginalPhoto = {
-                                    photoPickerLauncher.launch(arrayOf("image/*"))
+                                    launchGalleryImagePicker(photoPickerLauncher)
                                 },
                                 onPickSubjectPng = {
-                                    subjectPngLauncher.launch(arrayOf("image/png", "image/webp", "image/*"))
+                                    launchGalleryImagePicker(subjectPngLauncher)
                                 },
                                 onClearSubjectPng = { clearSubjectCutout() },
                                 onRunAutoCutout = { runAutoCutoutNow() },
