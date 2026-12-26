@@ -123,7 +123,15 @@ data class WallpaperConfig(
     val homeClockOpacity: Float = 1.0f,
     val homeClockOutline: Boolean = false,
     val homeClockShadow: Boolean = false,
-    val chargingStyle: String = "off", // "off" | "water_wave" | "shockwave" | "aurora" | "shimmer"
+    val customCutoutEnabled: Boolean = false,
+    val wakeSubjectMotion: String = "sync", // "sync" | "off" | "zoom_out" | "zoom_in" | "drift" | "drift_right" | "rise" | "drop" | "tilt_cw" | "tilt_ccw" | "fade_in"
+    val wakeSubjectDurationMs: Int = 1000,
+    val chargingStyle: String = "off", // "off" | "water_wave" | "shockwave" | "prism_ripple" | "aurora" | "shimmer" | "edge_glow" | "radial_bloom" | "plasma_beams" | "spark_surge"
+    val chargingLayer: String = "both", // "both" | "bg_only" | "subject_only"
+    val chargingSpeedModeEnabled: Boolean = false,
+    val chargingStyleNormal: String = "shimmer",
+    val chargingStyleFast: String = "aurora",
+    val chargingStyleSuperFast: String = "prism_ripple",
     val chargingDurationMs: Int = 2000,
     val wakeClockDurationMs: Int = 1000,
     val wakeWallpaperDurationMs: Int = 1000,
@@ -196,7 +204,15 @@ data class WallpaperConfig(
             putFloat("homeClockOpacity", homeClockOpacity)
             putBoolean("homeClockOutline", homeClockOutline)
             putBoolean("homeClockShadow", homeClockShadow)
+            putBoolean("customCutoutEnabled", customCutoutEnabled)
+            putString("wakeSubjectMotion", wakeSubjectMotion)
+            putInt("wakeSubjectDurationMs", wakeSubjectDurationMs)
             putString("chargingStyle", chargingStyle)
+            putString("chargingLayer", chargingLayer)
+            putBoolean("chargingSpeedModeEnabled", chargingSpeedModeEnabled)
+            putString("chargingStyleNormal", chargingStyleNormal)
+            putString("chargingStyleFast", chargingStyleFast)
+            putString("chargingStyleSuperFast", chargingStyleSuperFast)
             putInt("chargingDurationMs", chargingDurationMs)
             putInt("wakeClockDurationMs", wakeClockDurationMs)
             putInt("wakeWallpaperDurationMs", wakeWallpaperDurationMs)
@@ -385,7 +401,15 @@ data class WallpaperConfig(
                 homeClockOpacity = prefs.getFloat("homeClockOpacity", 1.0f),
                 homeClockOutline = prefs.getBoolean("homeClockOutline", false),
                 homeClockShadow = prefs.getBoolean("homeClockShadow", false),
+                customCutoutEnabled = prefs.getBoolean("customCutoutEnabled", false),
+                wakeSubjectMotion = prefs.getString("wakeSubjectMotion", "sync") ?: "sync",
+                wakeSubjectDurationMs = prefs.getInt("wakeSubjectDurationMs", 1000),
                 chargingStyle = prefs.getString("chargingStyle", "off") ?: "off",
+                chargingLayer = prefs.getString("chargingLayer", "both") ?: "both",
+                chargingSpeedModeEnabled = prefs.getBoolean("chargingSpeedModeEnabled", false),
+                chargingStyleNormal = prefs.getString("chargingStyleNormal", "shimmer") ?: "shimmer",
+                chargingStyleFast = prefs.getString("chargingStyleFast", "aurora") ?: "aurora",
+                chargingStyleSuperFast = prefs.getString("chargingStyleSuperFast", "prism_ripple") ?: "prism_ripple",
                 chargingDurationMs = prefs.getInt("chargingDurationMs", 2000),
                 wakeClockDurationMs = prefs.getInt("wakeClockDurationMs", 1000),
                 wakeWallpaperDurationMs = prefs.getInt("wakeWallpaperDurationMs", 1000),
