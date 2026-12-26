@@ -220,10 +220,12 @@ fun StudioScreen(
     val tabEffects = stringResource(R.string.tab_effects)
     val tabTransform = stringResource(R.string.tab_transform)
     val tabDate = stringResource(R.string.tab_date)
+    val homeProgress = remember { androidx.compose.animation.core.Animatable(1f) }
+    var homeRefresh by remember { mutableIntStateOf(0) }
     val tabDateStyle = stringResource(R.string.tab_date_style)
     val tabStickers = stringResource(R.string.tab_stickers)
     val tabs = remember(tabBasics, tabTypography, tabEffects, tabTransform, tabDate, tabDateStyle, tabStickers) {
-        listOf(tabBasics, tabTypography, tabEffects, tabTransform, tabDate, tabDateStyle, tabStickers)
+        listOf(tabBasics, tabTypography, tabEffects, tabTransform, tabDate, tabDateStyle, tabStickers, "Home Clock")
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -581,6 +583,9 @@ fun StudioScreen(
                     val latestEditHome by androidx.compose.runtime.rememberUpdatedState(
                         editingHomeFraming && wallpaperConfig.separateHomeFraming
                     )
+                    if (selectedTabIndex == 7) {
+                        HomeMorphPreview(wallpaperData, wallpaperConfig, homeProgress.value, homeRefresh)
+                    } else {
                     WallpaperPreview(
                         data = wallpaperData,
                         config = wallpaperConfig,
@@ -635,6 +640,7 @@ fun StudioScreen(
                             }
                         } else Modifier
                     )
+                    }
 
                     if (hasImage && !isLoading) {
                         // Direct canvas actions on the preview frame (Change Photo, Crop, Refine Mask, Fullscreen)
@@ -983,6 +989,28 @@ fun StudioScreen(
                             3 -> TransformTabContent(wallpaperConfig, hasImage, onConfigChanged)
                             4 -> DateTabContent(wallpaperConfig, hasImage, onConfigChanged)
                             5 -> DateSettingsTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            7 -> HomeClockTabContent(
+                                config = wallpaperConfig,
+                                isEnabled = hasImage,
+                                onConfigChanged = onConfigChanged,
+                                onShow = { p -> scope.launch { homeProgress.snapTo(p) } },
+                                onPlay = {
+                                    scope.launch {
+                                        homeProgress.snapTo(0f)
+                                        homeProgress.animateTo(
+                                            1f,
+                                            androidx.compose.animation.core.tween(
+                                                wallpaperConfig.morphDurationMs,
+                                                easing = androidx.compose.animation.core.LinearEasing
+                                            )
+                                        )
+                                    }
+                                },
+                                onMessage = { msg ->
+                                    homeRefresh++
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                }
+                            )
                             6 -> StickersTabContent(
                                 config = wallpaperConfig,
                                 isEnabled = hasImage,
