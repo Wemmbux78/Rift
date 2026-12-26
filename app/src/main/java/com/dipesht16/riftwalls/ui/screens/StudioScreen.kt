@@ -219,16 +219,18 @@ fun StudioScreen(
     val tabBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val density = LocalDensity.current
 
-    var isDraggingPill by remember { mutableStateOf(false) }
-    var dragPillCenterX by remember { mutableFloatStateOf(0f) }
     var tabViewportWidthPx by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(selectedTabIndex, tabBounds[selectedTabIndex]) {
+    LaunchedEffect(selectedTabIndex, tabBounds[selectedTabIndex], tabViewportWidthPx) {
         val bounds = tabBounds[selectedTabIndex] ?: return@LaunchedEffect
-        if (!isDraggingPill) {
-            val targetScroll = (bounds.first - 140f).roundToInt().coerceAtLeast(0)
-            tabScrollState.animateScrollTo(targetScroll)
+        val targetScroll = if (tabViewportWidthPx > 0f) {
+            (bounds.first + bounds.second * 0.5f - tabViewportWidthPx * 0.5f)
+                .roundToInt()
+                .coerceIn(0, tabScrollState.maxValue)
+        } else {
+            (bounds.first - 140f).roundToInt().coerceAtLeast(0)
         }
+        tabScrollState.animateScrollTo(targetScroll)
     }
 
     val tabBasics = stringResource(R.string.tab_basics)
@@ -248,7 +250,7 @@ fun StudioScreen(
     val currentWallpaperConfig by androidx.compose.runtime.rememberUpdatedState(wallpaperConfig)
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -684,9 +686,7 @@ fun StudioScreen(
                         .align(Alignment.CenterHorizontally)
                         .clickable(enabled = !isLoading) {
                             if (!hasImage) {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
+                                photoPickerLauncher.launch(arrayOf("image/*"))
                             } else {
                                 onOpenPreview()
                             }
@@ -773,9 +773,7 @@ fun StudioScreen(
                         ) {
                             IconButton(
                                 onClick = {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
+                                    photoPickerLauncher.launch(arrayOf("image/*"))
                                 },
                                 modifier = Modifier.size(32.dp)
                             ) {
@@ -875,16 +873,10 @@ fun StudioScreen(
                         .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Top Nested Rounded Box: Crystal-Clear Draggable Glass Tab Bar
+                    // Top Nested Rounded Box: Silky Native Swipeable Liquid Glass Tab Bar
                     val activeBounds = tabBounds[selectedTabIndex] ?: (0f to 0f)
-                    val pillTargetX = if (isDraggingPill) {
-                        (dragPillCenterX - activeBounds.second / 2f)
-                            .coerceIn(0f, (tabBounds.values.maxOfOrNull { it.first + it.second } ?: 0f) - activeBounds.second)
-                    } else {
-                        activeBounds.first
-                    }
                     val animatedPillX by animateFloatAsState(
-                        targetValue = pillTargetX,
+                        targetValue = activeBounds.first,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
                             stiffness = Spring.StiffnessMedium
@@ -934,58 +926,13 @@ fun StudioScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(tabScrollState)
-                                .pointerInput(tabs.size) {
-                                    val edgeThresholdPx = with(density) { 28.dp.toPx() }
-                                    val edgeScrollStepPx = with(density) { 10.dp.toPx() }
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { startOffset ->
-                                            isDraggingPill = true
-                                            dragPillCenterX = startOffset.x
-                                        },
-                                        onHorizontalDrag = { change, _ ->
-                                            change.consume()
-                                            dragPillCenterX = change.position.x
-                                            val nearest = tabBounds.entries.minByOrNull { (_, bounds) ->
-                                                val center = bounds.first + bounds.second / 2f
-                                                abs(center - dragPillCenterX)
-                                            }?.key
-                                            if (nearest != null && nearest != selectedTabIndex) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                selectedTabIndex = nearest
-                                            }
-                                            // Only scroll the tab bar when the dragged pill reaches the visible edges
-                                            if (tabViewportWidthPx > 0f) {
-                                                val visibleStart = tabScrollState.value.toFloat()
-                                                val visibleEnd = visibleStart + tabViewportWidthPx
-                                                if (dragPillCenterX > visibleEnd - edgeThresholdPx && tabScrollState.value < tabScrollState.maxValue) {
-                                                    scope.launch {
-                                                        tabScrollState.scrollTo(
-                                                            (tabScrollState.value + edgeScrollStepPx.roundToInt())
-                                                                .coerceAtMost(tabScrollState.maxValue)
-                                                        )
-                                                    }
-                                                } else if (dragPillCenterX < visibleStart + edgeThresholdPx && tabScrollState.value > 0) {
-                                                    scope.launch {
-                                                        tabScrollState.scrollTo(
-                                                            (tabScrollState.value - edgeScrollStepPx.roundToInt())
-                                                                .coerceAtLeast(0)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onDragEnd = { isDraggingPill = false },
-                                        onDragCancel = { isDraggingPill = false }
-                                    )
-                                }
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
                         ) {
                             // Sliding Liquid Glass Active Pill
                             if (animatedPillWidth > 0f) {
-                                val displayX = if (isDraggingPill) pillTargetX else animatedPillX
                                 Box(
                                     modifier = Modifier
-                                        .offset { IntOffset(displayX.roundToInt(), 0) }
+                                        .offset { IntOffset(animatedPillX.roundToInt(), 0) }
                                         .width(with(density) { animatedPillWidth.toDp() })
                                         .height(34.dp)
                                         .background(
@@ -1095,9 +1042,7 @@ fun StudioScreen(
                                 editingHomeFraming = editingHomeFraming,
                                 onEditingHomeFramingChange = { editingHomeFraming = it },
                                 onPickOriginalPhoto = {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
+                                    photoPickerLauncher.launch(arrayOf("image/*"))
                                 },
                                 onPickSubjectPng = {
                                     subjectPngLauncher.launch(arrayOf("image/png", "image/webp", "image/*"))
@@ -2512,7 +2457,9 @@ private fun EffectsTabContent(
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(unlockTransitionEnabled = it)) }
         )
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        Spacer(modifier = Modifier.height(14.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2722,8 +2669,12 @@ private fun EffectsTabContent(
                 }
             )
         }
+        Spacer(modifier = Modifier.height(16.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
         ChargingSection(config, isEnabled, onConfigChanged, onReplayCharge)
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        Spacer(modifier = Modifier.height(12.dp))
         StudioToggleRow(
             label = stringResource(R.string.studio_parallax),
             subtitle = stringResource(R.string.studio_parallax_sub),

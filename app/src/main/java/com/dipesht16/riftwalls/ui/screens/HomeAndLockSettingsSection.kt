@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -182,7 +181,7 @@ fun SeparateHomeWallpaperRow(
     val hasHomeImage = !homePath.isNullOrBlank() && File(homePath!!).exists()
 
     val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -194,8 +193,17 @@ fun SeparateHomeWallpaperRow(
                     maxWidth = metrics.widthPixels * 2,
                     maxHeight = metrics.heightPixels * 2
                 )
-                WallpaperConfig.setHomeBackgroundPath(context, saved)
-                homePath = saved
+                val optimized = FileManager.createCenterCroppedCanvas(
+                    context = context,
+                    sourcePath = saved,
+                    targetScreenW = metrics.widthPixels,
+                    targetScreenH = metrics.heightPixels
+                )
+                if (optimized != saved) {
+                    FileManager.deleteImage(saved)
+                }
+                WallpaperConfig.setHomeBackgroundPath(context, optimized)
+                homePath = optimized
                 onMessage("Separate Home Screen wallpaper saved")
             } catch (_: Exception) {
                 onMessage("Could not save Home Screen wallpaper")
@@ -208,7 +216,7 @@ fun SeparateHomeWallpaperRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    picker.launch(arrayOf("image/*"))
                 }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -291,7 +299,7 @@ fun SeparateHomeWallpaperRow(
                 .background(AppColors.AccentGold.copy(alpha = 0.16f))
                 .border(1.dp, AppColors.AccentGold.copy(alpha = 0.35f), RoundedCornerShape(50))
                 .clickable {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    picker.launch(arrayOf("image/*"))
                 }
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
