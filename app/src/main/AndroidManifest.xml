@@ -22,7 +22,7 @@
         android:theme="@style/Theme.DepthWallpaper">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.dipesht16.riftwalls.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:screenOrientation="portrait"
@@ -30,13 +30,13 @@
 
         <!-- Default Color Launcher Icon -->
         <activity-alias
-            android:name=".LauncherDefault"
+            android:name="com.dipesht16.riftwalls.LauncherDefault"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_shift_color"
             android:roundIcon="@mipmap/ic_shift_color"
             android:label="Shift"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="com.dipesht16.riftwalls.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -45,13 +45,13 @@
 
         <!-- Minimal White Launcher Icon -->
         <activity-alias
-            android:name=".LauncherWhite"
+            android:name="com.dipesht16.riftwalls.LauncherWhite"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_shift_white"
             android:roundIcon="@mipmap/ic_shift_white"
             android:label="Shift"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="com.dipesht16.riftwalls.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -60,13 +60,13 @@
 
         <!-- B&W Monochrome Launcher Icon -->
         <activity-alias
-            android:name=".LauncherBw"
+            android:name="com.dipesht16.riftwalls.LauncherBw"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_shift_bw"
             android:roundIcon="@mipmap/ic_shift_bw"
             android:label="Shift"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="com.dipesht16.riftwalls.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -90,19 +90,6 @@
             <meta-data
                 android:name="android.service.wallpaper"
                 android:resource="@xml/wallpaper" />
-        </service>
-
-        <service
-            android:name=".service.LauncherDrawerAccessibilityService"
-            android:exported="true"
-            android:label="Shift"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_drawer_config" />
         </service>
     </application>
 </manifest>
