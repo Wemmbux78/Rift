@@ -238,11 +238,10 @@ data class WallpaperConfig(
 
             putString("backgroundPath", backgroundImagePath)
             putString("foregroundPath", foregroundImagePath)
-            if (homeBackgroundPath != null) {
+            if (!homeBackgroundPath.isNullOrBlank()) {
                 putString("homeBackgroundPath", homeBackgroundPath)
-            } else {
-                remove("homeBackgroundPath")
             }
+            // Do not remove homeBackgroundPath when null — Separate Home Wallpaper is managed globally via setHomeBackgroundPath()
 
             putBoolean("showDate", showDate)
             putFloat("dateFontSize", dateFontSize)
