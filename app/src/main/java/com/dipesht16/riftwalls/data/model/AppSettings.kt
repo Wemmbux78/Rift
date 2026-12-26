@@ -13,7 +13,8 @@ data class AppSettings(
     val showGrid: Boolean = false,
     val liquidGlassLens: Boolean = false,
     val reduceDynamicBlur: Boolean = false,
-    val appTheme: String = "system"
+    val appTheme: String = "system",
+    val appIcon: String = "default" // "default" | "white" | "bw"
 ) {
     fun save(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -25,6 +26,7 @@ data class AppSettings(
             .putBoolean(KEY_LIQUID_GLASS_LENS, liquidGlassLens)
             .putBoolean(KEY_REDUCE_DYNAMIC_BLUR, reduceDynamicBlur)
             .putString(KEY_APP_THEME, appTheme)
+            .putString(KEY_APP_ICON, appIcon)
             .apply()
     }
 
@@ -37,6 +39,7 @@ data class AppSettings(
         private const val KEY_LIQUID_GLASS_LENS = "liquid_glass_lens"
         private const val KEY_REDUCE_DYNAMIC_BLUR = "reduce_dynamic_blur"
         private const val KEY_APP_THEME = "app_theme"
+        private const val KEY_APP_ICON = "app_icon"
 
         fun supportsOpticalLens(): Boolean =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -50,7 +53,8 @@ data class AppSettings(
                 showGrid = prefs.getBoolean(KEY_SHOW_GRID, false),
                 liquidGlassLens = prefs.getBoolean(KEY_LIQUID_GLASS_LENS, false) && supportsOpticalLens(),
                 reduceDynamicBlur = prefs.getBoolean(KEY_REDUCE_DYNAMIC_BLUR, false),
-                appTheme = prefs.getString(KEY_APP_THEME, "system") ?: "system"
+                appTheme = prefs.getString(KEY_APP_THEME, "system") ?: "system",
+                appIcon = prefs.getString(KEY_APP_ICON, "default") ?: "default"
             )
         }
     }
