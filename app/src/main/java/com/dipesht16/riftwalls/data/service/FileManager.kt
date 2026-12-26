@@ -1,6 +1,7 @@
 package com.dipesht16.riftwalls.data.service
 
 import android.content.Context
+import com.dipesht16.riftwalls.data.model.AppSettings
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -68,7 +69,7 @@ object FileManager {
         val srcH = boundsOpts.outHeight
         val isNormalOrientation = orientation == ExifInterface.ORIENTATION_NORMAL ||
             orientation == ExifInterface.ORIENTATION_UNDEFINED
-        if (isNormalOrientation && srcW in 1..4500 && srcH in 1..8000) {
+        if (isNormalOrientation && srcW in 1..5000 && srcH in 1..9000) {
             val copied = context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
                     input.copyTo(output)
@@ -127,23 +128,55 @@ object FileManager {
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
+    /**
+     * Resolves target canvas width from Settings -> Performance quality preset:
+     * - high: up to 2160px wide (4K)
+     * - balanced (default): up to 1080px wide (auto-compresses 4K photos for smooth 120Hz & battery)
+     * - battery_saver: up to 720px wide
+     */
+    fun getPresetMaxWidth(context: Context, screenW: Int): Int {
+        val safeScreenW = screenW.coerceAtLeast(720)
+        return when (AppSettings.load(context).qualityPreset) {
+            "high" -> maxOf(safeScreenW, 2160)
+            "battery_saver" -> 720
+            else -> minOf(safeScreenW, 1080)
+        }
+    }
+
     suspend fun createCenterCroppedCanvas(
         context: Context,
         sourcePath: String,
         targetScreenW: Int,
         targetScreenH: Int
     ): String = withContext(Dispatchers.IO) {
-        val src = BitmapFactory.decodeFile(sourcePath) ?: return@withContext sourcePath
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(sourcePath, bounds)
+        val rawW = bounds.outWidth
+        val rawH = bounds.outHeight
+        if (rawW <= 0 || rawH <= 0) return@withContext sourcePath
+
         val screenW = targetScreenW.coerceAtLeast(1)
         val screenH = targetScreenH.coerceAtLeast(1)
+        val maxPresetW = getPresetMaxWidth(context, screenW)
         val targetAspect = screenW.toFloat() / screenH.toFloat()
-        val srcAspect = src.width.toFloat() / src.height.toFloat()
+        val rawAspect = rawW.toFloat() / rawH.toFloat()
 
-        // If already matching aspect ratio closely, reuse sourcePath
-        if (kotlin.math.abs(srcAspect - targetAspect) < 0.01f) {
-            src.recycle()
+        // Only reuse sourcePath directly if BOTH aspect ratio matches AND width is already within quality preset
+        if (kotlin.math.abs(rawAspect - targetAspect) < 0.01f && rawW <= maxPresetW) {
             return@withContext sourcePath
         }
+
+        // Subsample huge 4K/8K originals safely before scaling to prevent OOM spikes
+        var inSampleSize = 1
+        while ((rawW / 2) / inSampleSize >= maxPresetW * 2) {
+            inSampleSize *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply {
+            this.inSampleSize = inSampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val src = BitmapFactory.decodeFile(sourcePath, decodeOpts) ?: return@withContext sourcePath
+        val srcAspect = src.width.toFloat() / src.height.toFloat()
 
         val srcRect = if (srcAspect > targetAspect) {
             val cropW = (src.height * targetAspect).toInt().coerceIn(1, src.width)
@@ -155,7 +188,7 @@ object FileManager {
             android.graphics.Rect(0, top, src.width, top + cropH)
         }
 
-        val outW = screenW.coerceAtMost(1440)
+        val outW = minOf(srcRect.width(), maxPresetW).coerceAtLeast(1)
         val outH = (outW * (screenH.toFloat() / screenW.toFloat())).toInt().coerceAtLeast(1)
         val outBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(outBitmap)
@@ -163,7 +196,7 @@ object FileManager {
             src,
             srcRect,
             android.graphics.Rect(0, 0, outW, outH),
-            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+            android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
         )
         src.recycle()
 
@@ -235,10 +268,11 @@ object FileManager {
 
         val screenW = targetScreenW.coerceAtLeast(1)
         val screenH = targetScreenH.coerceAtLeast(1)
+        val maxPresetW = getPresetMaxWidth(context, screenW)
         val targetAspect = screenW.toFloat() / screenH.toFloat()
         val srcAspect = oriented.width.toFloat() / oriented.height.toFloat()
 
-        val finalBitmap = if (kotlin.math.abs(srcAspect - targetAspect) < 0.01f && oriented.width <= 1800) {
+        val finalBitmap = if (kotlin.math.abs(srcAspect - targetAspect) < 0.01f && oriented.width <= maxPresetW) {
             oriented
         } else {
             val srcRect = if (srcAspect > targetAspect) {
@@ -250,7 +284,7 @@ object FileManager {
                 val top = (oriented.height - cropH) / 2
                 android.graphics.Rect(0, top, oriented.width, top + cropH)
             }
-            val outW = screenW.coerceAtMost(1440)
+            val outW = minOf(srcRect.width(), maxPresetW).coerceAtLeast(1)
             val outH = (outW * (screenH.toFloat() / screenW.toFloat())).toInt().coerceAtLeast(1)
             val outBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(outBitmap)
