@@ -26,6 +26,9 @@ import android.os.Handler
 import android.os.Looper
 import android.service.wallpaper.WallpaperService
 import android.util.Log
+import android.view.ViewConfiguration
+import android.os.Bundle
+import android.app.WallpaperManager
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import com.dipesht16.riftwalls.data.model.WallpaperConfig
@@ -117,6 +120,122 @@ class DepthWallpaperService : WallpaperService() {
             }
         }
 
+        // App Drawer hiding: One UI sends no zoom, so watch for vertical swipes
+        private var homeDrawerAlpha = 1f
+        private var drawerTarget = 1f
+        private var isDrawerFading = false
+        private var drawerFadeFrom = 1f
+        private var drawerFadeStartNanos = 0L
+        private var drawerTracking = false
+        private var drawerDownX = 0f
+        private var drawerDownY = 0f
+        private var drawerLastX = 0f
+        private var drawerLastY = 0f
+        private var lastXOffset = -1f
+        private val drawerFadeCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!isDrawerFading || !isVisible) {
+                    stopDrawerFade()
+                    return
+                }
+                if (drawerFadeStartNanos == 0L) drawerFadeStartNanos = frameTimeNanos
+                val t = ((frameTimeNanos - drawerFadeStartNanos) / 220_000_000f).coerceIn(0f, 1f)
+                val eased = 1f - (1f - t) * (1f - t) * (1f - t)
+                homeDrawerAlpha = drawerFadeFrom + (drawerTarget - drawerFadeFrom) * eased
+                if (t >= 1f) isDrawerFading = false
+                // The charging loop already redraws; always draw the final frame
+                if (!isMorphing && (!isCharging || !isDrawerFading)) drawWallpaper()
+                if (isDrawerFading) {
+                    Choreographer.getInstance().postFrameCallback(this)
+                } else {
+                    stopDrawerFade()
+                }
+            }
+        }
+
+        private fun homeSceneShowing(): Boolean =
+            isVisible && morphActive() && !isMorphing && !wasLocked &&
+                keyguardManager?.isKeyguardLocked != true
+
+        private fun fadeHomeClock(target: Float) {
+            if (drawerTarget == target) return
+            drawerTarget = target
+            Choreographer.getInstance().removeFrameCallback(drawerFadeCallback)
+            if (powerManager?.isPowerSaveMode == true) {
+                homeDrawerAlpha = target
+                stopDrawerFade()
+                drawWallpaper()
+                return
+            }
+            drawerFadeFrom = homeDrawerAlpha
+            drawerFadeStartNanos = 0L
+            isDrawerFading = true
+            setSurfaceFrameRate(120f)
+            Choreographer.getInstance().postFrameCallback(drawerFadeCallback)
+        }
+
+        private fun stopDrawerFade() {
+            isDrawerFading = false
+            Choreographer.getInstance().removeFrameCallback(drawerFadeCallback)
+            if (!isWakeAnimating && !isMorphing) setSurfaceFrameRate(0f)
+        }
+
+        /** Makes the Home clock visible again without drawing. */
+        private fun resetDrawerFade() {
+            if (isDrawerFading) stopDrawerFade()
+            homeDrawerAlpha = 1f
+            drawerTarget = 1f
+            drawerTracking = false
+        }
+
+        private fun handleDrawerGesture(event: MotionEvent) {
+            val density = resources.displayMetrics.density
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    // Skip the status bar and the bottom Home gesture area
+                    val edge = 48f * density
+                    drawerTracking = homeSceneShowing() &&
+                        event.y > edge && event.y < canvasHeight - edge
+                    drawerDownX = event.x
+                    drawerDownY = event.y
+                    drawerLastX = event.x
+                    drawerLastY = event.y
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> drawerTracking = false
+                MotionEvent.ACTION_MOVE -> {
+                    drawerLastX = event.x
+                    drawerLastY = event.y
+                    commitDrawerSwipe(48f * density)
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!drawerTracking) return
+                    drawerLastX = event.x
+                    drawerLastY = event.y
+                    val slop = ViewConfiguration.get(this@DepthWallpaperService).scaledTouchSlop
+                    if (abs(drawerLastX - drawerDownX) < slop && abs(drawerLastY - drawerDownY) < slop) {
+                        if (homeSceneShowing()) fadeHomeClock(1f) // tap
+                    } else {
+                        commitDrawerSwipe(48f * density)
+                    }
+                    drawerTracking = false
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    // The launcher often takes over the drag, so accept a shorter swipe
+                    commitDrawerSwipe(20f * density)
+                    drawerTracking = false
+                }
+            }
+        }
+
+        private fun commitDrawerSwipe(threshold: Float) {
+            if (!drawerTracking || !homeSceneShowing()) return
+            val dx = drawerLastX - drawerDownX
+            val dy = drawerLastY - drawerDownY
+            if (abs(dy) < threshold || abs(dy) <= abs(dx) * 1.35f) return
+            drawerTracking = false // one action per gesture
+            fadeHomeClock(if (dy < 0f) 0f else 1f)
+        }
+
         private fun morphActive(): Boolean =
             ::config.isInitialized && config.homeMorphEnabled &&
                 config.liveDisplayTarget == "both" && !isPreview
@@ -125,6 +244,7 @@ class DepthWallpaperService : WallpaperService() {
             if (!isVisible || morphPlayed) return
             morphPlayed = true
             homeZoomAlpha = 1f
+            resetDrawerFade()
             if (powerManager?.isPowerSaveMode == true) return
             stopWakeLoop()
             isUnlockAnimating = false
@@ -153,7 +273,7 @@ class DepthWallpaperService : WallpaperService() {
                 canvas, this@DepthWallpaperService, canvasWidth, canvasHeight, config, progress,
                 backgroundBitmap, if (config.depthEnabled) foregroundBitmap else null,
                 homeBackgroundBitmap, activeToneFilter(),
-                if (isMorphing) 1f else homeZoomAlpha
+                if (isMorphing) 1f else minOf(homeZoomAlpha, homeDrawerAlpha)
             ) { c ->
                 ClockGlassRenderer.drawStickersLayer(c, canvasWidth, canvasHeight, config.stickers, "behind_subject", ::resolveStickerBitmap)
                 ClockGlassRenderer.drawStickersLayer(c, canvasWidth, canvasHeight, config.stickers, "in_front", ::resolveStickerBitmap)
@@ -253,7 +373,7 @@ class DepthWallpaperService : WallpaperService() {
         }
 
         private fun setSurfaceFrameRate(requested: Float) {
-            val fps = if (isCharging) 120f else requested
+            val fps = if (isCharging || isDrawerFading) 120f else requested
             if (Build.VERSION.SDK_INT >= 30) {
                 try {
                     surfaceHolder.surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
@@ -341,6 +461,7 @@ class DepthWallpaperService : WallpaperService() {
                 if (!::config.isInitialized) return
                 when (intent?.action) {
                     Intent.ACTION_USER_PRESENT -> {
+                        resetDrawerFade()
                         stopWakeLoop()
                         pendingWakeOnVisible = false
                         // Keep the normal minute redraw running after unlocking
@@ -363,6 +484,7 @@ class DepthWallpaperService : WallpaperService() {
                         stopMorph()
                         morphPlayed = false
                         homeZoomAlpha = 1f
+                        resetDrawerFade()
                         pendingWakeOnVisible = true
                         wasLocked = true
                         // Leave a Lock Screen frame ready for the next wake
@@ -415,6 +537,7 @@ class DepthWallpaperService : WallpaperService() {
 
         override fun onDestroy() {
             super.onDestroy()
+            resetDrawerFade()
             stopCharging()
             stopWakeLoop()
             stopMorph()
@@ -435,6 +558,7 @@ class DepthWallpaperService : WallpaperService() {
 
         override fun onVisibilityChanged(visible: Boolean) {
             this.isVisible = visible
+            resetDrawerFade() // never come back with the clock stuck hidden
             if (visible) {
                 loadConfigAndBitmaps()
                 updateGyroRegistration()
@@ -476,6 +600,22 @@ class DepthWallpaperService : WallpaperService() {
             }
         }
 
+        override fun onCommand(
+            action: String,
+            x: Int,
+            y: Int,
+            z: Int,
+            extras: Bundle?,
+            resultRequested: Boolean
+        ): Bundle? {
+            if (action == WallpaperManager.COMMAND_TAP ||
+                action == WallpaperManager.COMMAND_SECONDARY_TAP
+            ) {
+                if (homeSceneShowing()) fadeHomeClock(1f)
+            }
+            return super.onCommand(action, x, y, z, extras, resultRequested)
+        }
+
         override fun onOffsetsChanged(
             xOffset: Float,
             yOffset: Float,
@@ -485,6 +625,11 @@ class DepthWallpaperService : WallpaperService() {
             yPixelOffset: Int
         ) {
             super.onOffsetsChanged(xOffset, yOffset, xOffsetStep, yOffsetStep, xPixelOffset, yPixelOffset)
+            // A real page swipe means the drawer is closed
+            if (lastXOffset >= 0f && abs(xOffset - lastXOffset) > 0.002f && homeSceneShowing()) {
+                fadeHomeClock(1f)
+            }
+            lastXOffset = xOffset
             swipeOffsetX = ((xOffset - 0.5f) * 2f).coerceIn(-1f, 1f)
             if (isVisible && ::config.isInitialized && config.parallaxEnabled && !isUnlockAnimating && !(morphActive() && !wasLocked)) {
                 drawWallpaper()
@@ -493,6 +638,8 @@ class DepthWallpaperService : WallpaperService() {
 
         override fun onTouchEvent(event: MotionEvent?) {
             super.onTouchEvent(event)
+            // Must run before the parallax checks below
+            if (event != null && isVisible && ::config.isInitialized) handleDrawerGesture(event)
             if (event == null || !isVisible || !::config.isInitialized || !config.parallaxEnabled) return
             if (morphActive() && !wasLocked) return
             when (event.actionMasked) {
