@@ -4,6 +4,8 @@ import android.content.Context
 import com.dipesht16.riftwalls.data.model.AppSettings
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.os.Build
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -98,11 +100,21 @@ object FileManager {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
 
+        var decodedWithImageDecoder = false
         val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
+        } ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            decodedWithImageDecoder = true
+            decodeUriWithImageDecoder(context, uri, reqW, reqH)
+        } else {
+            null
         } ?: throw IllegalStateException("Failed to decode selected image")
 
-        val rotatedBitmap = applyExifOrientation(rawBitmap, orientation)
+        val rotatedBitmap = if (decodedWithImageDecoder) {
+            rawBitmap
+        } else {
+            applyExifOrientation(rawBitmap, orientation)
+        }
         if (rotatedBitmap != rawBitmap) {
             rawBitmap.recycle()
         }
@@ -113,6 +125,33 @@ object FileManager {
         rotatedBitmap.recycle()
 
         destFile.absolutePath
+    }
+
+    private fun decodeUriWithImageDecoder(
+        context: Context,
+        uri: Uri,
+        maxW: Int,
+        maxH: Int
+    ): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        return try {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = true
+                val w = info.size.width
+                val h = info.size.height
+                if (w > maxW || h > maxH) {
+                    val scale = minOf(maxW.toFloat() / w.coerceAtLeast(1), maxH.toFloat() / h.coerceAtLeast(1))
+                    decoder.setTargetSize(
+                        (w * scale).toInt().coerceAtLeast(1),
+                        (h * scale).toInt().coerceAtLeast(1)
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
@@ -259,11 +298,21 @@ object FileManager {
             this.inSampleSize = inSampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
+        var decodedWithImageDecoder = false
         val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
+        } ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            decodedWithImageDecoder = true
+            decodeUriWithImageDecoder(context, uri, reqW, reqH)
+        } else {
+            null
         } ?: throw IllegalStateException("Failed to decode subject PNG")
 
-        val oriented = applyExifOrientation(rawBitmap, orientation)
+        val oriented = if (decodedWithImageDecoder) {
+            rawBitmap
+        } else {
+            applyExifOrientation(rawBitmap, orientation)
+        }
         if (oriented != rawBitmap) rawBitmap.recycle()
 
         val screenW = targetScreenW.coerceAtLeast(1)
