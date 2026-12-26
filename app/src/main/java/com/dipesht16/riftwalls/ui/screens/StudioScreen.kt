@@ -283,6 +283,7 @@ fun StudioScreen(
 
     val hasImage = wallpaperData.originalImagePath != null && File(wallpaperData.originalImagePath).exists()
     var wakeReplayToken by remember { mutableIntStateOf(0) }
+    var chargeReplayToken by remember { mutableIntStateOf(0) }
     var editingHomeFraming by rememberSaveable { mutableStateOf(false) }
     var previewTonePreset by remember { mutableStateOf("auto") }
 
@@ -592,6 +593,7 @@ fun StudioScreen(
                         showFrame = true,
                         showGrid = appSettings.showGrid,
                         wakeReplayToken = wakeReplayToken,
+                        chargeReplayToken = chargeReplayToken,
                         previewHomeFraming = editingHomeFraming && wallpaperConfig.separateHomeFraming,
                         previewTonePreset = previewTonePreset,
                         modifier = if (hasImage && !isLoading) {
@@ -983,6 +985,7 @@ fun StudioScreen(
                                 isEnabled = hasImage,
                                 onConfigChanged = onConfigChanged,
                                 onReplayWake = { wakeReplayToken++ },
+                                onReplayCharge = { chargeReplayToken++ },
                                 previewTonePreset = previewTonePreset,
                                 onPreviewTonePresetChanged = { previewTonePreset = it }
                             )
@@ -1797,6 +1800,8 @@ private fun EffectsTabContent(
     isEnabled: Boolean,
     onConfigChanged: (WallpaperConfig) -> Unit,
     onReplayWake: () -> Unit,
+    onReplayCharge: () -> Unit,
+    onReplayCharge: () -> Unit,
     previewTonePreset: String,
     onPreviewTonePresetChanged: (String) -> Unit
 ) {
@@ -2243,6 +2248,7 @@ private fun EffectsTabContent(
                 }
             )
         }
+        ChargingSection(config, isEnabled, onConfigChanged, onReplayCharge)
         Spacer(modifier = Modifier.height(8.dp))
         StudioToggleRow(
             label = stringResource(R.string.studio_parallax),
@@ -2487,6 +2493,77 @@ private fun WakeDurationRow(
                     color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
                     fontSize = 12.5.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChargingSection(
+    config: WallpaperConfig,
+    isEnabled: Boolean,
+    onConfigChanged: (WallpaperConfig) -> Unit,
+    onPreview: () -> Unit
+) {
+    Spacer(modifier = Modifier.height(16.dp))
+    Text(
+        text = "Charging Animation",
+        color = AppColors.TextPrimary,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    ChargingChips(
+        listOf(
+            "off" to "Off", "water_wave" to "Water Wave", "shockwave" to "Shockwave Ring",
+            "aurora" to "Aurora Surge", "shimmer" to "Light Shimmer"
+        ),
+        config.chargingStyle,
+        isEnabled
+    ) {
+        onConfigChanged(config.copy(chargingStyle = it))
+        if (it != "off") onPreview()
+    }
+    if (config.chargingStyle != "off") {
+        Spacer(modifier = Modifier.height(8.dp))
+        ChargingChips(
+            listOf(1000 to "1s", 1500 to "1.5s", 2000 to "2s", 3000 to "3s", 4000 to "4s", 5000 to "5s"),
+            config.chargingDurationMs,
+            isEnabled
+        ) {
+            onConfigChanged(config.copy(chargingDurationMs = it))
+            onPreview()
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        ChargingChips(listOf(true to "▶ Preview Charging"), false, isEnabled) { onPreview() }
+    }
+}
+
+@Composable
+private fun <T> ChargingChips(
+    options: List<Pair<T, String>>,
+    selected: T,
+    isEnabled: Boolean,
+    onPick: (T) -> Unit
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(options) { (value, label) ->
+            val isSelected = value == selected
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = isSelected)
+                    .clickable(enabled = isEnabled) { onPick(value) }
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
+            ) {
+                Text(
+                    text = label,
+                    color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
+                    fontSize = 12.5.sp
                 )
             }
         }
