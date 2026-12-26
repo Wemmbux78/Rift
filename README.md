@@ -2,7 +2,7 @@
 
 <img src="Logo.png" alt="Rift Walls app icon" width="140" />
 
-# Rift Walls
+# Sift Walls
 
 [**Download**](#download) · [**Screenshots**](#screenshots) · [**Features**](#features) · [**Battery & Privacy**](#battery) · [**Tech Stack**](#tech-stack) · [**Build**](#build) · [**Issues**](#issues)
 
