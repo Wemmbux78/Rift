@@ -111,6 +111,18 @@ data class WallpaperConfig(
     // Screen Wake-Up Animations (Phase 2)
     val wakeClockStyle: String = "stretch", // "off" | "stretch" | "pop" | "rise" | "tilt" | "breathe"
     val wakeWallpaperMotion: String = "zoom_out", // "off" | "zoom_out" | "zoom_in" | "drift" | "rise"
+    val homeMorphEnabled: Boolean = false,
+    val morphDurationMs: Int = 700,
+    val homeClockX: Float = 0.5f,
+    val homeClockY: Float = 0.48f,
+    val homeClockSize: Float = 0.13f,
+    val homeClockStretch: Float = 1.0f,
+    val homeFontFamily: String = "Roboto",
+    val homeClockFormat: String = "HH:MM",
+    val homeClockColor: Int = -1,
+    val homeClockOpacity: Float = 1.0f,
+    val homeClockOutline: Boolean = false,
+    val homeClockShadow: Boolean = false,
     val wakeClockDurationMs: Int = 1000,
     val wakeWallpaperDurationMs: Int = 1000,
 
@@ -170,6 +182,18 @@ data class WallpaperConfig(
             putFloat("parallaxStrength", parallaxStrength)
             putString("wakeClockStyle", wakeClockStyle)
             putString("wakeWallpaperMotion", wakeWallpaperMotion)
+            putBoolean("homeMorphEnabled", homeMorphEnabled)
+            putInt("morphDurationMs", morphDurationMs)
+            putFloat("homeClockX", homeClockX)
+            putFloat("homeClockY", homeClockY)
+            putFloat("homeClockSize", homeClockSize)
+            putFloat("homeClockStretch", homeClockStretch)
+            putString("homeFontFamily", homeFontFamily)
+            putString("homeClockFormat", homeClockFormat)
+            putInt("homeClockColor", homeClockColor)
+            putFloat("homeClockOpacity", homeClockOpacity)
+            putBoolean("homeClockOutline", homeClockOutline)
+            putBoolean("homeClockShadow", homeClockShadow)
             putInt("wakeClockDurationMs", wakeClockDurationMs)
             putInt("wakeWallpaperDurationMs", wakeWallpaperDurationMs)
             putFloat("photoScale", photoScale)
@@ -346,6 +370,18 @@ data class WallpaperConfig(
                 parallaxStrength = prefs.getFloat("parallaxStrength", 0.5f),
                 wakeClockStyle = prefs.getString("wakeClockStyle", "stretch") ?: "stretch",
                 wakeWallpaperMotion = prefs.getString("wakeWallpaperMotion", "zoom_out") ?: "zoom_out",
+                homeMorphEnabled = prefs.getBoolean("homeMorphEnabled", false),
+                morphDurationMs = prefs.getInt("morphDurationMs", 700),
+                homeClockX = prefs.getFloat("homeClockX", 0.5f),
+                homeClockY = prefs.getFloat("homeClockY", 0.48f),
+                homeClockSize = prefs.getFloat("homeClockSize", 0.13f),
+                homeClockStretch = prefs.getFloat("homeClockStretch", 1.0f),
+                homeFontFamily = prefs.getString("homeFontFamily", "Roboto") ?: "Roboto",
+                homeClockFormat = prefs.getString("homeClockFormat", "HH:MM") ?: "HH:MM",
+                homeClockColor = prefs.getInt("homeClockColor", -1),
+                homeClockOpacity = prefs.getFloat("homeClockOpacity", 1.0f),
+                homeClockOutline = prefs.getBoolean("homeClockOutline", false),
+                homeClockShadow = prefs.getBoolean("homeClockShadow", false),
                 wakeClockDurationMs = prefs.getInt("wakeClockDurationMs", 1000),
                 wakeWallpaperDurationMs = prefs.getInt("wakeWallpaperDurationMs", 1000),
                 separateHomeFraming = prefs.getBoolean("separateHomeFraming", false),
