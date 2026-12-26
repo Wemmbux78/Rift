@@ -115,6 +115,7 @@ fun WallpaperPreview(
     showGrid: Boolean = false,
     wakeReplayToken: Int = 0,
     chargeReplayToken: Int = 0,
+    customTextReplayToken: Int = 0,
     previewChargeTier: String = ChargingEffectRenderer.TIER_DEFAULT,
     previewHomeFraming: Boolean = false,
     previewTonePreset: String = "auto"
@@ -207,7 +208,12 @@ fun WallpaperPreview(
                 rawSubjMode == "sync" -> config.wakeWallpaperDurationMs.coerceIn(500, 5000)
                 else -> config.wakeSubjectDurationMs.coerceIn(500, 5000)
             }
-            val totalMs = maxOf(clockDurMs, bgWallDurMs, fgWallDurMs, 1)
+            val hasCustomTextWake = config.customTextEnabled && config.customText.isNotBlank() && config.customTextAnimStyle != "off"
+            val customTextDelayMs = if (hasCustomTextWake) config.customTextAnimDelayMs.coerceIn(0, 2000) else 0
+            val customTextDurMs = if (hasCustomTextWake) config.customTextAnimDurationMs.coerceIn(500, 5000) else 0
+            val customTextTotalMs = if (hasCustomTextWake) customTextDelayMs + customTextDurMs else 0
+
+            val totalMs = maxOf(clockDurMs, bgWallDurMs, fgWallDurMs, customTextTotalMs, 1)
             val wakeAnim = remember { Animatable(1f) }
             var handledWakeToken by remember { mutableIntStateOf(wakeReplayToken) }
             LaunchedEffect(wakeReplayToken) {
@@ -217,11 +223,37 @@ fun WallpaperPreview(
                     wakeAnim.animateTo(1f, animationSpec = tween(durationMillis = totalMs, easing = LinearEasing))
                 }
             }
+
+            val customTextSoloAnim = remember { Animatable(1f) }
+            var handledCustomTextToken by remember { mutableIntStateOf(customTextReplayToken) }
+            LaunchedEffect(customTextReplayToken) {
+                if (customTextReplayToken > 0 && customTextReplayToken != handledCustomTextToken) {
+                    handledCustomTextToken = customTextReplayToken
+                    val soloTotal = maxOf(customTextTotalMs, 1)
+                    customTextSoloAnim.snapTo(0f)
+                    customTextSoloAnim.animateTo(1f, animationSpec = tween(durationMillis = soloTotal, easing = LinearEasing))
+                }
+            }
+
             val wakeProgress = wakeAnim.value.coerceIn(0f, 1f)
             val isWakePlaying = wakeReplayToken > 0 && wakeProgress < 0.999f
             val wakeT = if (clockDurMs > 0) (wakeProgress * totalMs / clockDurMs).coerceIn(0f, 1f) else 1f
             val bgWallT = if (bgWallDurMs > 0) (wakeProgress * totalMs / bgWallDurMs).coerceIn(0f, 1f) else 1f
             val fgWallT = if (fgWallDurMs > 0) (wakeProgress * totalMs / fgWallDurMs).coerceIn(0f, 1f) else 1f
+
+            val isCustomTextSoloPlaying = customTextReplayToken > 0 && customTextSoloAnim.value < 0.999f
+            val customTextAnimT = when {
+                !hasCustomTextWake || customTextDurMs <= 0 -> 1f
+                isCustomTextSoloPlaying -> {
+                    val elapsed = customTextSoloAnim.value * customTextTotalMs
+                    ((elapsed - customTextDelayMs) / customTextDurMs.toFloat()).coerceIn(0f, 1f)
+                }
+                isWakePlaying -> {
+                    val elapsed = wakeProgress * totalMs
+                    ((elapsed - customTextDelayMs) / customTextDurMs.toFloat()).coerceIn(0f, 1f)
+                }
+                else -> 1f
+            }
             val invWake = 1f - wakeT
             val easedWake = 1f - invWake * invWake * invWake * invWake
             val invBg = 1f - bgWallT
@@ -857,15 +889,15 @@ fun WallpaperPreview(
                 }
             }
 
-            // Layer 5: Custom Text / Second Widget Slot
+            // Layer 5: Custom Text / Second Widget Slot (own font + own 120Hz animation)
             if (config.customTextEnabled && config.customText.isNotBlank()) {
                 val batteryPct = remember(config.customTextEnabled, config.customText) {
                     if (config.customText.contains("{BATTERY}", ignoreCase = true)) {
                         ClockGlassRenderer.readBatteryPercent(context)
                     } else null
                 }
-                val customTypeface = remember(config.dateFont) {
-                    FontHelper.getTypeface(context, config.dateFont)
+                val customTypeface = remember(config.customTextFont) {
+                    FontHelper.getTypeface(context, config.customTextFont)
                 }
                 val densityPx = density.density
                 Canvas(
@@ -873,15 +905,7 @@ fun WallpaperPreview(
                         .fillMaxSize()
                         .graphicsLayer {
                             translationX = pShiftX * 0.7f
-                            translationY = pShiftY * 0.7f + clockWakeTranslateY
-                            rotationZ = clockWakeRotateDeg
-                            scaleX = clockWakeScaleX
-                            scaleY = clockWakeScaleY
-                            alpha = clockWakeAlpha
-                            transformOrigin = TransformOrigin(
-                                config.horizontalPos.coerceIn(0f, 1f),
-                                config.verticalPos.coerceIn(0f, 1f)
-                            )
+                            translationY = pShiftY * 0.7f
                         }
                 ) {
                     drawIntoCanvas { canvas ->
@@ -895,7 +919,8 @@ fun WallpaperPreview(
                             typeface = customTypeface,
                             backgroundBitmap = bgForClock,
                             batteryPercent = batteryPct,
-                            animPhase = animPhase
+                            animPhase = animPhase,
+                            animProgress = customTextAnimT
                         )
                     }
                 }
@@ -1055,6 +1080,24 @@ fun renderProjectThumbnail(
                 backgroundBitmap = bgForClock,
                 alignTop = true,
                 dateTypeface = thumbDateTypeface
+            )
+        }
+
+        if (config.customTextEnabled && config.customText.isNotBlank()) {
+            val thumbCustomTypeface = FontHelper.getTypeface(context, config.customTextFont)
+            val thumbBattery = if (config.customText.contains("{BATTERY}", ignoreCase = true)) {
+                ClockGlassRenderer.readBatteryPercent(context)
+            } else null
+            ClockGlassRenderer.drawCustomTextLayer(
+                canvas = canvas,
+                canvasWidth = width,
+                canvasHeight = resolvedHeight,
+                density = density,
+                rawText = config.customText,
+                config = config,
+                typeface = thumbCustomTypeface,
+                backgroundBitmap = bgForClock,
+                batteryPercent = thumbBattery
             )
         }
     }

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -661,7 +662,8 @@ fun UnlockControlsHint() {
 fun DateTabContent(
     config: WallpaperConfig,
     isEnabled: Boolean,
-    onConfigChanged: (WallpaperConfig) -> Unit
+    onConfigChanged: (WallpaperConfig) -> Unit,
+    onReplayCustomText: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     Column(
@@ -739,7 +741,9 @@ fun DateTabContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(26.dp))
+        Spacer(modifier = Modifier.height(22.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        Spacer(modifier = Modifier.height(18.dp))
         Text(
             text = stringResource(R.string.studio_custom_text),
             color = if (isEnabled) Color.White else Color.Gray,
@@ -788,7 +792,22 @@ fun DateTabContent(
                 isEnabled = isEnabled,
                 onColorSelected = { onConfigChanged(config.copy(customTextColor = it)) }
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(18.dp))
+            val fontPreviewSample = remember(config.customText, config.customTextAllCaps) {
+                val cleaned = config.customText.trim()
+                val raw = if (cleaned.isNotEmpty()) cleaned.take(7) else "Shift"
+                if (config.customTextAllCaps) raw.uppercase() else raw
+            }
+            FontFamilyPickerSection(
+                title = "Custom Text Font",
+                selectedFontId = config.customTextFont,
+                previewText = fontPreviewSample,
+                previewFontSizeSp = 17f,
+                isEnabled = isEnabled,
+                onReset = { onConfigChanged(config.copy(customTextFont = "Roboto")) },
+                onFontSelected = { onConfigChanged(config.copy(customTextFont = it)) }
+            )
+            Spacer(modifier = Modifier.height(18.dp))
             DepthSliderRow(
                 label = "Text Size",
                 valueText = String.format("%.1f%%", config.customTextSize * 100f),
@@ -821,6 +840,198 @@ fun DateTabContent(
                 onValueChange = { onConfigChanged(config.copy(customTextHorizontalPos = it)) },
                 onReset = { onConfigChanged(config.copy(customTextHorizontalPos = 0.50f)) }
             )
+
+            Spacer(modifier = Modifier.height(18.dp))
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Text Wake-Up Animation",
+                        color = if (isEnabled) AppColors.TextPrimary else AppColors.TextMuted,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Animate custom text independently on lock screen wake",
+                        color = AppColors.TextMuted,
+                        fontSize = 11.5.sp
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .liquidGlass(shape = RoundedCornerShape(50), surfaceAlpha = 0.14f)
+                        .clickable(enabled = isEnabled && config.customTextAnimStyle != "off") {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onReplayCustomText()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Preview Text Animation",
+                        tint = if (config.customTextAnimStyle != "off") AppColors.AccentGold else AppColors.TextMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Preview",
+                        color = if (config.customTextAnimStyle != "off") AppColors.AccentGold else AppColors.TextMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            val customTextAnimations = remember {
+                listOf(
+                    "off" to "Off",
+                    "fade" to "Fade In",
+                    "rise" to "Rise Up",
+                    "drop" to "Drop Settle",
+                    "slide_left" to "Slide Left",
+                    "slide_right" to "Slide Right",
+                    "pop" to "Pop-In",
+                    "elastic" to "Elastic Bounce",
+                    "zoom_focus" to "Zoom Focus",
+                    "expand_x" to "Expand Wide",
+                    "curtain" to "Curtain Reveal",
+                    "typewriter" to "Typewriter",
+                    "tilt" to "3D Swing"
+                )
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(end = 8.dp)
+            ) {
+                items(customTextAnimations, key = { it.first }) { (mode, label) ->
+                    val selected = config.customTextAnimStyle == mode
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                            .clickable(enabled = isEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onConfigChanged(config.copy(customTextAnimStyle = mode))
+                                if (mode != "off") onReplayCustomText()
+                            }
+                            .padding(horizontal = 15.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+            if (config.customTextAnimStyle != "off") {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Animation Duration",
+                    color = AppColors.TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                val durationOptions = remember {
+                    listOf(
+                        500 to "0.5s",
+                        800 to "0.8s",
+                        1000 to "1s",
+                        1500 to "1.5s",
+                        2000 to "2s",
+                        3000 to "3s",
+                        4000 to "4s",
+                        5000 to "5s"
+                    )
+                }
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(end = 8.dp)
+                ) {
+                    items(durationOptions, key = { it.first }) { (ms, label) ->
+                        val selected = config.customTextAnimDurationMs == ms
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                                .clickable(enabled = isEnabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onConfigChanged(config.copy(customTextAnimDurationMs = ms))
+                                    onReplayCustomText()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Start Delay",
+                    color = AppColors.TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                val delayOptions = remember {
+                    listOf(
+                        0 to "0s",
+                        150 to "0.15s",
+                        300 to "0.3s",
+                        500 to "0.5s",
+                        800 to "0.8s",
+                        1000 to "1.0s",
+                        1500 to "1.5s"
+                    )
+                }
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(end = 8.dp)
+                ) {
+                    items(delayOptions, key = { it.first }) { (ms, label) ->
+                        val selected = config.customTextAnimDelayMs == ms
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                                .clickable(enabled = isEnabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onConfigChanged(config.copy(customTextAnimDelayMs = ms))
+                                    onReplayCustomText()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (!isEnabled) UnlockControlsHint()
