@@ -114,6 +114,10 @@ import com.dipesht16.riftwalls.data.repository.ProjectRepository
 import com.dipesht16.riftwalls.data.service.BatteryOptimizationHelper
 import com.dipesht16.riftwalls.data.service.FileManager
 import com.dipesht16.riftwalls.data.service.SegmentationService
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Layers
+import com.dipesht16.riftwalls.service.ChargingEffectRenderer
 import com.dipesht16.riftwalls.service.DepthWallpaperService
 import com.dipesht16.riftwalls.ui.components.ApplyWallpaperBottomSheet
 import com.dipesht16.riftwalls.ui.components.DateSettingsTabContent
@@ -240,6 +244,9 @@ fun StudioScreen(
         listOf(tabBasics, tabTypography, tabEffects, tabTransform, tabDate, tabDateStyle, tabStickers, "Home Clock")
     }
 
+    val currentWallpaperData by androidx.compose.runtime.rememberUpdatedState(wallpaperData)
+    val currentWallpaperConfig by androidx.compose.runtime.rememberUpdatedState(wallpaperConfig)
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -248,6 +255,8 @@ fun StudioScreen(
             isLoading = true
             loadingText = "Loading image..."
             try {
+                val curData = currentWallpaperData
+                val curCfg = currentWallpaperConfig
                 val metrics = context.resources.displayMetrics
                 val savedPath = FileManager.saveImageFromUri(
                     context = context,
@@ -261,30 +270,47 @@ fun StudioScreen(
                     targetScreenW = metrics.widthPixels,
                     targetScreenH = metrics.heightPixels
                 )
-                loadingText = "Detecting subject..."
-                val maskPath = SegmentationService.segmentSubject(context, canvasPath)
+                val skipAutoCutout = curCfg.customCutoutEnabled
+                val maskPath = if (skipAutoCutout) {
+                    // Keep any already-imported custom PNG if swapping background; otherwise no cutout
+                    curData.foregroundImagePath?.takeIf { File(it).exists() }
+                } else {
+                    loadingText = "Detecting subject..."
+                    SegmentationService.segmentSubject(context, canvasPath)
+                }
 
                 // Clean up previous images only if not belonging to an existing saved project
                 if (existingProject == null) {
-                    if (wallpaperData.sourceImagePath != wallpaperData.originalImagePath) {
-                        FileManager.deleteImage(wallpaperData.sourceImagePath)
+                    if (curData.sourceImagePath != curData.originalImagePath) {
+                        FileManager.deleteImage(curData.sourceImagePath)
                     }
-                    FileManager.deleteImage(wallpaperData.originalImagePath)
-                    FileManager.deleteImage(wallpaperData.foregroundImagePath)
+                    FileManager.deleteImage(curData.originalImagePath)
+                    if (!skipAutoCutout) {
+                        FileManager.deleteImage(curData.foregroundImagePath)
+                    }
                 }
 
                 onDataChanged(
-                    wallpaperData.copy(
+                    curData.copy(
                         originalImagePath = canvasPath,
                         sourceImagePath = savedPath,
                         foregroundImagePath = maskPath
                     )
                 )
                 isLoading = false
-                if (maskPath != null) {
-                    snackbarHostState.showSnackbar("Subject isolated and loaded successfully!")
-                } else {
-                    showNoSubjectDialog = true
+                when {
+                    skipAutoCutout && maskPath != null -> {
+                        snackbarHostState.showSnackbar("Original photo updated — custom PNG kept on top!")
+                    }
+                    skipAutoCutout -> {
+                        snackbarHostState.showSnackbar("Original photo loaded — add a Subject PNG for depth cutout")
+                    }
+                    maskPath != null -> {
+                        snackbarHostState.showSnackbar("Subject isolated and loaded successfully!")
+                    }
+                    else -> {
+                        showNoSubjectDialog = true
+                    }
                 }
             } catch (e: Exception) {
                 isLoading = false
@@ -293,9 +319,85 @@ fun StudioScreen(
         }
     }
 
+    val subjectPngLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            isLoading = true
+            loadingText = "Importing Subject PNG..."
+            try {
+                val curData = currentWallpaperData
+                val curCfg = currentWallpaperConfig
+                val metrics = context.resources.displayMetrics
+                val pngPath = FileManager.saveCustomSubjectPngFromUri(
+                    context = context,
+                    uri = uri,
+                    targetScreenW = metrics.widthPixels,
+                    targetScreenH = metrics.heightPixels
+                )
+                if (existingProject == null && curData.foregroundImagePath != null && curData.foregroundImagePath != pngPath) {
+                    FileManager.deleteImage(curData.foregroundImagePath)
+                }
+                onDataChanged(curData.copy(foregroundImagePath = pngPath))
+                if (!curCfg.customCutoutEnabled || !curCfg.depthEnabled) {
+                    onConfigChanged(curCfg.copy(customCutoutEnabled = true, depthEnabled = true))
+                }
+                isLoading = false
+                snackbarHostState.showSnackbar("Subject PNG applied — clock placed behind cutout!")
+            } catch (e: Exception) {
+                isLoading = false
+                snackbarHostState.showSnackbar("Could not import PNG: ${e.message}")
+            }
+        }
+    }
+
+    fun runAutoCutoutNow() {
+        val bgPath = wallpaperData.originalImagePath ?: return
+        if (!File(bgPath).exists() || isLoading) return
+        scope.launch {
+            isLoading = true
+            loadingText = "Detecting subject..."
+            try {
+                val curData = currentWallpaperData
+                val maskPath = SegmentationService.segmentSubject(context, bgPath)
+                if (existingProject == null && curData.foregroundImagePath != null && curData.foregroundImagePath != maskPath) {
+                    FileManager.deleteImage(curData.foregroundImagePath)
+                }
+                onDataChanged(curData.copy(foregroundImagePath = maskPath))
+                isLoading = false
+                if (maskPath != null) {
+                    if (!currentWallpaperConfig.depthEnabled) {
+                        onConfigChanged(currentWallpaperConfig.copy(depthEnabled = true))
+                    }
+                    snackbarHostState.showSnackbar("Auto cutout complete!")
+                } else {
+                    showNoSubjectDialog = true
+                }
+            } catch (e: Exception) {
+                isLoading = false
+                snackbarHostState.showSnackbar("Auto cutout failed: ${e.message}")
+            }
+        }
+    }
+
+    fun clearSubjectCutout() {
+        val curData = currentWallpaperData
+        if (curData.foregroundImagePath == null || isLoading) return
+        scope.launch {
+            if (existingProject == null) {
+                FileManager.deleteImage(curData.foregroundImagePath)
+            }
+            onDataChanged(curData.copy(foregroundImagePath = null))
+            snackbarHostState.showSnackbar("Subject PNG removed")
+        }
+    }
+
     val hasImage = wallpaperData.originalImagePath != null && File(wallpaperData.originalImagePath).exists()
+    val hasSubjectCutout = wallpaperData.foregroundImagePath != null && File(wallpaperData.foregroundImagePath).exists()
     var wakeReplayToken by remember { mutableIntStateOf(0) }
     var chargeReplayToken by remember { mutableIntStateOf(0) }
+    var previewChargeTier by remember { mutableStateOf(ChargingEffectRenderer.TIER_DEFAULT) }
     var editingHomeFraming by rememberSaveable { mutableStateOf(false) }
     var previewTonePreset by remember { mutableStateOf("auto") }
 
@@ -606,6 +708,7 @@ fun StudioScreen(
                         showGrid = appSettings.showGrid,
                         wakeReplayToken = wakeReplayToken,
                         chargeReplayToken = chargeReplayToken,
+                        previewChargeTier = previewChargeTier,
                         previewHomeFraming = editingHomeFraming && wallpaperConfig.separateHomeFraming,
                         previewTonePreset = previewTonePreset,
                         modifier = if (hasImage && !isLoading) {
@@ -987,8 +1090,20 @@ fun StudioScreen(
                             0 -> BasicsTabContent(
                                 config = wallpaperConfig,
                                 isEnabled = hasImage,
+                                isLoading = isLoading,
+                                hasSubjectCutout = hasSubjectCutout,
                                 editingHomeFraming = editingHomeFraming,
                                 onEditingHomeFramingChange = { editingHomeFraming = it },
+                                onPickOriginalPhoto = {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                onPickSubjectPng = {
+                                    subjectPngLauncher.launch(arrayOf("image/png", "image/webp", "image/*"))
+                                },
+                                onClearSubjectPng = { clearSubjectCutout() },
+                                onRunAutoCutout = { runAutoCutoutNow() },
                                 onConfigChanged = onConfigChanged
                             )
                             1 -> TypographyTabContent(wallpaperConfig, hasImage, wallpaperData.originalImagePath, onConfigChanged)
@@ -997,7 +1112,10 @@ fun StudioScreen(
                                 isEnabled = hasImage,
                                 onConfigChanged = onConfigChanged,
                                 onReplayWake = { wakeReplayToken++ },
-                                onReplayCharge = { chargeReplayToken++ },
+                                onReplayCharge = { tier ->
+                                    previewChargeTier = tier
+                                    chargeReplayToken++
+                                },
                                 previewTonePreset = previewTonePreset,
                                 onPreviewTonePresetChanged = { previewTonePreset = it }
                             )
@@ -1304,8 +1422,14 @@ fun StudioScreen(
 private fun BasicsTabContent(
     config: WallpaperConfig,
     isEnabled: Boolean,
+    isLoading: Boolean,
+    hasSubjectCutout: Boolean,
     editingHomeFraming: Boolean,
     onEditingHomeFramingChange: (Boolean) -> Unit,
+    onPickOriginalPhoto: () -> Unit,
+    onPickSubjectPng: () -> Unit,
+    onClearSubjectPng: () -> Unit,
+    onRunAutoCutout: () -> Unit,
     onConfigChanged: (WallpaperConfig) -> Unit
 ) {
     Column(
@@ -1314,6 +1438,179 @@ private fun BasicsTabContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        Text(
+            text = "Lock Screen Layers",
+            color = AppColors.TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        StudioToggleRow(
+            label = "Custom Subject PNG",
+            subtitle = if (config.customCutoutEnabled) {
+                "Auto cutout OFF · Use your own transparent PNG"
+            } else {
+                "Auto cutout ON · App isolates subject automatically"
+            },
+            checked = config.customCutoutEnabled,
+            isEnabled = !isLoading,
+            onCheckedChange = { enabled ->
+                onConfigChanged(config.copy(customCutoutEnabled = enabled))
+            }
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        if (config.customCutoutEnabled) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = isEnabled)
+                        .clickable(enabled = !isLoading) { onPickOriginalPhoto() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (isEnabled) Icons.Rounded.Check else Icons.Rounded.PhotoLibrary,
+                        contentDescription = null,
+                        tint = if (isEnabled) AppColors.AccentGold else AppColors.TextPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isEnabled) "Original Photo" else "Pick Original",
+                        color = if (isEnabled) AppColors.AccentGold else AppColors.TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = hasSubjectCutout)
+                        .clickable(enabled = !isLoading) { onPickSubjectPng() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (hasSubjectCutout) Icons.Rounded.Check else Icons.Rounded.Layers,
+                        contentDescription = null,
+                        tint = if (hasSubjectCutout) AppColors.AccentGold else AppColors.TextPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (hasSubjectCutout) "Subject PNG" else "Add Subject PNG",
+                        color = if (hasSubjectCutout) AppColors.AccentGold else AppColors.TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+            if (hasSubjectCutout || isEnabled) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (hasSubjectCutout) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .liquidGlass(shape = RoundedCornerShape(12.dp), surfaceAlpha = 0.12f)
+                                .clickable(enabled = !isLoading) { onClearSubjectPng() }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = Color(0xFFFF6B6B),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Remove PNG",
+                                color = Color(0xFFFF6B6B),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                    if (isEnabled) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .liquidGlass(shape = RoundedCornerShape(12.dp), surfaceAlpha = 0.12f)
+                                .clickable(enabled = !isLoading) { onRunAutoCutout() }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = AppColors.TextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Auto Cutout",
+                                color = AppColors.TextSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Export your transparent PNG at the same canvas size as the original photo for pixel-exact alignment. The clock automatically sits behind the PNG.",
+                color = AppColors.TextMuted,
+                fontSize = 11.sp
+            )
+        } else if (isEnabled && !hasSubjectCutout) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .liquidGlass(shape = RoundedCornerShape(14.dp), surfaceAlpha = 0.16f)
+                    .clickable(enabled = !isLoading) { onRunAutoCutout() }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = AppColors.AccentGold,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Run Auto Cutout on Current Photo",
+                    color = AppColors.AccentGold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        Spacer(modifier = Modifier.height(16.dp))
+
         Text(
             text = stringResource(R.string.studio_transform_presets),
             color = if (isEnabled) Color.White else Color.Gray,
@@ -1918,7 +2215,7 @@ private fun EffectsTabContent(
     isEnabled: Boolean,
     onConfigChanged: (WallpaperConfig) -> Unit,
     onReplayWake: () -> Unit,
-    onReplayCharge: () -> Unit,
+    onReplayCharge: (String) -> Unit,
     previewTonePreset: String,
     onPreviewTonePresetChanged: (String) -> Unit
 ) {
@@ -2274,8 +2571,14 @@ private fun EffectsTabContent(
                     "off" to "Off",
                     "stretch" to "Stretch",
                     "stretch_down" to "Stretch Down",
+                    "curtain" to "Curtain Reveal",
                     "pop" to "Pop-In",
+                    "elastic" to "Elastic Bounce",
                     "rise" to "Rise",
+                    "drop" to "Drop Settle",
+                    "zoom_focus" to "Zoom Focus",
+                    "expand_x" to "Expand Wide",
+                    "swing" to "3D Flip-In",
                     "tilt" to "Tilt",
                     "breathe" to "Breathe"
                 )
@@ -2314,25 +2617,31 @@ private fun EffectsTabContent(
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "Wallpaper Wake-Up",
+            text = "Background Wake-Up",
             color = AppColors.TextSecondary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
         Spacer(modifier = Modifier.height(6.dp))
+        val layerMotionOptions = remember {
+            listOf(
+                "off" to "Off",
+                "zoom_out" to "Zoom Out",
+                "zoom_in" to "Zoom In",
+                "drift" to "Drift Left",
+                "drift_right" to "Drift Right",
+                "rise" to "Rise Up",
+                "drop" to "Slide Down",
+                "tilt_cw" to "Tilt CW",
+                "tilt_ccw" to "Tilt CCW",
+                "fade_in" to "Fade Reveal"
+            )
+        }
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(
-                listOf(
-                    "off" to "Off",
-                    "zoom_out" to "Zoom Out",
-                    "zoom_in" to "Zoom In",
-                    "drift" to "Drift",
-                    "rise" to "Rise"
-                )
-            ) { (mode, label) ->
+            items(layerMotionOptions) { (mode, label) ->
                 val selected = config.wakeWallpaperMotion == mode
                 Box(
                     modifier = Modifier
@@ -2342,7 +2651,7 @@ private fun EffectsTabContent(
                             onConfigChanged(config.copy(wakeWallpaperMotion = mode))
                             if (mode != "off") onReplayWake()
                         }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 15.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -2356,11 +2665,59 @@ private fun EffectsTabContent(
         }
         if (config.wakeWallpaperMotion != "off") {
             WakeDurationRow(
-                label = "Wallpaper Wake-Up Duration",
+                label = "Background Wake-Up Duration",
                 selectedMs = config.wakeWallpaperDurationMs,
                 isEnabled = isEnabled,
                 onSelect = {
                     onConfigChanged(config.copy(wakeWallpaperDurationMs = it))
+                    onReplayWake()
+                }
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "Subject (PNG) Wake-Up",
+            color = AppColors.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        val subjectMotionOptions = remember(layerMotionOptions) {
+            listOf("sync" to "Same as BG") + layerMotionOptions
+        }
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(subjectMotionOptions) { (mode, label) ->
+                val selected = config.wakeSubjectMotion == mode
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                        .clickable(enabled = isEnabled) {
+                            onConfigChanged(config.copy(wakeSubjectMotion = mode))
+                            if (mode != "off") onReplayWake()
+                        }
+                        .padding(horizontal = 15.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+        if (config.wakeSubjectMotion != "off" && config.wakeSubjectMotion != "sync") {
+            WakeDurationRow(
+                label = "Subject Wake-Up Duration",
+                selectedMs = config.wakeSubjectDurationMs,
+                isEnabled = isEnabled,
+                onSelect = {
+                    onConfigChanged(config.copy(wakeSubjectDurationMs = it))
                     onReplayWake()
                 }
             )
@@ -2621,8 +2978,24 @@ private fun ChargingSection(
     config: WallpaperConfig,
     isEnabled: Boolean,
     onConfigChanged: (WallpaperConfig) -> Unit,
-    onPreview: () -> Unit
+    onPreview: (String) -> Unit
 ) {
+    val chargingStyles = remember {
+        listOf(
+            "off" to "Off",
+            "water_wave" to "Water Wave",
+            "shockwave" to "Shockwave Ring",
+            "prism_ripple" to "Prism Ripple",
+            "aurora" to "Aurora Surge",
+            "shimmer" to "Light Shimmer",
+            "edge_glow" to "Edge Pulse",
+            "radial_bloom" to "Energy Bloom",
+            "plasma_beams" to "Plasma Beams",
+            "spark_surge" to "Spark Surge"
+        )
+    }
+    var selectedSpeedTier by rememberSaveable { mutableStateOf(ChargingEffectRenderer.TIER_NORMAL) }
+
     Spacer(modifier = Modifier.height(16.dp))
     Text(
         text = "Charging Animation",
@@ -2630,30 +3003,159 @@ private fun ChargingSection(
         fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold
     )
-    Spacer(modifier = Modifier.height(6.dp))
-    ChargingChips(
-        listOf(
-            "off" to "Off", "water_wave" to "Water Wave", "shockwave" to "Shockwave Ring",
-            "aurora" to "Aurora Surge", "shimmer" to "Light Shimmer"
-        ),
-        config.chargingStyle,
-        isEnabled
-    ) {
-        onConfigChanged(config.copy(chargingStyle = it))
-        if (it != "off") onPreview()
+    Spacer(modifier = Modifier.height(8.dp))
+    StudioToggleRow(
+        label = "Speed-Based Charging Fades",
+        subtitle = "Distinct fade & animation for Normal, Fast & Super Fast",
+        checked = config.chargingSpeedModeEnabled,
+        isEnabled = isEnabled,
+        onCheckedChange = { enabled ->
+            onConfigChanged(config.copy(chargingSpeedModeEnabled = enabled))
+        }
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+
+    if (!config.chargingSpeedModeEnabled) {
+        ChargingChips(
+            chargingStyles,
+            config.chargingStyle,
+            isEnabled
+        ) { style ->
+            onConfigChanged(config.copy(chargingStyle = style))
+            if (style != "off") onPreview(ChargingEffectRenderer.TIER_DEFAULT)
+        }
+    } else {
+        // 3-tier selector: Normal (<12W), Fast (12-21W), Super Fast (22W+)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                Triple(ChargingEffectRenderer.TIER_NORMAL, "Normal", "Soft Fade"),
+                Triple(ChargingEffectRenderer.TIER_FAST, "Fast", "Crisp Surge"),
+                Triple(ChargingEffectRenderer.TIER_SUPER_FAST, "Super Fast", "Hyper Flash")
+            ).forEach { (tierKey, title, hint) ->
+                val selected = selectedSpeedTier == tierKey
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                        .clickable(enabled = isEnabled) { selectedSpeedTier = tierKey }
+                        .padding(vertical = 8.dp, horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = title,
+                        color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = hint,
+                        color = if (selected) AppColors.AccentGold.copy(alpha = 0.85f) else AppColors.TextMuted,
+                        fontSize = 10.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        val activeTierStyle = when (selectedSpeedTier) {
+            ChargingEffectRenderer.TIER_FAST -> config.chargingStyleFast
+            ChargingEffectRenderer.TIER_SUPER_FAST -> config.chargingStyleSuperFast
+            else -> config.chargingStyleNormal
+        }
+        ChargingChips(
+            chargingStyles,
+            activeTierStyle,
+            isEnabled
+        ) { style ->
+            val updated = when (selectedSpeedTier) {
+                ChargingEffectRenderer.TIER_FAST -> config.copy(chargingStyleFast = style)
+                ChargingEffectRenderer.TIER_SUPER_FAST -> config.copy(chargingStyleSuperFast = style)
+                else -> config.copy(chargingStyleNormal = style)
+            }
+            onConfigChanged(updated)
+            if (style != "off") onPreview(selectedSpeedTier)
+        }
     }
-    if (config.chargingStyle != "off") {
+
+    val anyActive = ChargingEffectRenderer.isAnyChargingEnabled(config)
+    if (anyActive) {
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Charging Effect Layer",
+            color = AppColors.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                "both" to "Both",
+                "bg_only" to "BG Only",
+                "subject_only" to "Subject PNG"
+            ).forEach { (layerKey, label) ->
+                val selected = config.chargingLayer == layerKey
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                        .clickable(enabled = isEnabled) {
+                            onConfigChanged(config.copy(chargingLayer = layerKey))
+                            val previewTier = if (config.chargingSpeedModeEnabled) selectedSpeedTier else ChargingEffectRenderer.TIER_DEFAULT
+                            onPreview(previewTier)
+                        }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(8.dp))
         ChargingChips(
             listOf(1000 to "1s", 1500 to "1.5s", 2000 to "2s", 3000 to "3s", 4000 to "4s", 5000 to "5s"),
             config.chargingDurationMs,
             isEnabled
-        ) {
-            onConfigChanged(config.copy(chargingDurationMs = it))
-            onPreview()
+        ) { ms ->
+            onConfigChanged(config.copy(chargingDurationMs = ms))
+            val previewTier = if (config.chargingSpeedModeEnabled) selectedSpeedTier else ChargingEffectRenderer.TIER_DEFAULT
+            onPreview(previewTier)
         }
         Spacer(modifier = Modifier.height(8.dp))
-        ChargingChips(listOf(true to "▶ Preview Charging"), false, isEnabled) { onPreview() }
+        if (!config.chargingSpeedModeEnabled) {
+            ChargingChips(
+                listOf(ChargingEffectRenderer.TIER_DEFAULT to "▶ Preview Charging"),
+                "",
+                isEnabled
+            ) { onPreview(it) }
+        } else {
+            ChargingChips(
+                listOf(
+                    ChargingEffectRenderer.TIER_NORMAL to "▶ Normal",
+                    ChargingEffectRenderer.TIER_FAST to "▶ Fast",
+                    ChargingEffectRenderer.TIER_SUPER_FAST to "▶ Super Fast"
+                ),
+                "",
+                isEnabled
+            ) { tier ->
+                selectedSpeedTier = tier
+                onPreview(tier)
+            }
+        }
     }
 }
 
