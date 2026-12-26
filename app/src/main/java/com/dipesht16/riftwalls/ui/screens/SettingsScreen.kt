@@ -3,8 +3,10 @@ package com.dipesht16.riftwalls.ui.screens
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
@@ -12,6 +14,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +45,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.BlurOn
@@ -101,6 +105,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
@@ -108,6 +113,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -138,6 +144,59 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
+private val SHIFT_ICON_ALIASES = mapOf(
+    "default" to "com.dipesht16.riftwalls.LauncherDefault",
+    "white" to "com.dipesht16.riftwalls.LauncherWhite",
+    "bw" to "com.dipesht16.riftwalls.LauncherBw"
+)
+
+private fun detectCurrentAppIcon(context: Context, fallback: String): String {
+    return try {
+        val pm = context.packageManager
+        val pkg = context.packageName
+        for ((key, className) in SHIFT_ICON_ALIASES) {
+            if (key == "default") continue
+            val state = pm.getComponentEnabledSetting(ComponentName(pkg, className))
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                return key
+            }
+        }
+        val defaultState = pm.getComponentEnabledSetting(
+            ComponentName(pkg, SHIFT_ICON_ALIASES.getValue("default"))
+        )
+        if (defaultState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) fallback else "default"
+    } catch (_: Exception) {
+        fallback
+    }
+}
+
+private fun applyLauncherIcon(context: Context, targetKey: String): Boolean {
+    val resolvedKey = if (targetKey in SHIFT_ICON_ALIASES) targetKey else "default"
+    val targetClass = SHIFT_ICON_ALIASES.getValue(resolvedKey)
+    return try {
+        val pm = context.packageManager
+        val pkg = context.packageName
+        // Enable the newly chosen alias first so there is never a gap with zero launcher icons
+        pm.setComponentEnabledSetting(
+            ComponentName(pkg, targetClass),
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP
+        )
+        for ((key, className) in SHIFT_ICON_ALIASES) {
+            if (key != resolvedKey) {
+                pm.setComponentEnabledSetting(
+                    ComponentName(pkg, className),
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+        }
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -153,6 +212,9 @@ fun SettingsScreen(
     val scrollState = rememberScrollState()
 
     var settings by remember { mutableStateOf(AppSettings.load(context)) }
+    var activeAppIcon by remember {
+        mutableStateOf(detectCurrentAppIcon(context, settings.appIcon))
+    }
     var cacheSizeBytes by remember { mutableLongStateOf(0L) }
     var isBatteryUnrestricted by remember {
         mutableStateOf(BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context))
@@ -262,6 +324,26 @@ fun SettingsScreen(
                                 onSelectTheme = { newThemeId ->
                                     updateSettings(settings.copy(appTheme = newThemeId))
                                     onThemeChanged(newThemeId)
+                                }
+                            )
+                            SettingsDivider()
+                            AppIconSelectorRow(
+                                selectedIconId = activeAppIcon,
+                                onSelectIcon = { newIconId ->
+                                    if (newIconId != activeAppIcon) {
+                                        val ok = applyLauncherIcon(context, newIconId)
+                                        if (ok) {
+                                            activeAppIcon = newIconId
+                                            updateSettings(settings.copy(appIcon = newIconId))
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("App icon updated — launcher may refresh briefly")
+                                            }
+                                        } else {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Could not change app icon")
+                                            }
+                                        }
+                                    }
                                 }
                             )
                             SettingsDivider()
@@ -398,7 +480,12 @@ fun SettingsScreen(
                                     val device = "${Build.MANUFACTURER} ${Build.MODEL}"
                                     val androidVer = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
                                     val appVer = BuildConfig.VERSION_NAME
-                                    val body = Uri.encode("Device: $device\nOS: $androidVer\nApp: Rift v$appVer\n\nDescribe the issue or suggestion:\n")
+                                    val body = Uri.encode("Device: $device
+OS: $androidVer
+App: Shift v$appVer
+
+Describe the issue or suggestion:
+")
                                     openUrl("https://github.com/dipesht16/Rift/issues/new?body=$body")
                                 }
                             )
@@ -417,14 +504,6 @@ fun SettingsScreen(
                                 subtitle = stringResource(R.string.settings_licenses_sub),
                                 showChevron = true,
                                 onClick = { showLicensesDialog = true }
-                            )
-                            SettingsDivider()
-                            SettingsActionRow(
-                                icon = Icons.Rounded.StarOutline,
-                                title = "Star on GitHub",
-                                subtitle = "Support Rift Walls with a star",
-                                showChevron = true,
-                                onClick = { openUrl("https://github.com/dipesht16/Rift") }
                             )
                             SettingsDivider()
                             SettingsInfoRow(
@@ -691,6 +770,10 @@ fun SettingsScreen(
                     onClick = {
                         showResetDialog = false
                         val defaults = AppSettings()
+                        if (activeAppIcon != "default") {
+                            applyLauncherIcon(context, "default")
+                            activeAppIcon = "default"
+                        }
                         updateSettings(defaults)
                         onThemeChanged(defaults.appTheme)
                         scope.launch {
@@ -715,7 +798,7 @@ fun SettingsScreen(
             title = { Text("Privacy Policy", color = AppColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Rift processes your photos and depth cutouts 100% locally on your device using Google ML Kit. " +
+                    "Shift processes your photos and depth cutouts 100% locally on your device using Google ML Kit. " +
                         "No personal photos, analytics, or telemetry are collected or uploaded. Network access is only used to fetch community catalog wallpapers and check GitHub releases for updates.",
                     color = AppColors.TextSecondary,
                     fontSize = 13.sp,
@@ -753,6 +836,125 @@ fun SettingsScreen(
             }
         )
     }
+    }
+}
+
+@Composable
+private fun AppIconSelectorRow(
+    selectedIconId: String,
+    onSelectIcon: (String) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val iconOptions = remember {
+        listOf(
+            Triple("default", "Default", R.drawable.ic_shift_color_fg),
+            Triple("white", "White", R.drawable.ic_shift_white_fg),
+            Triple("bw", "B&W", R.drawable.ic_shift_bw_fg)
+        )
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Rounded.Apps,
+                contentDescription = null,
+                tint = AppColors.TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Text(
+                    text = "App Icon",
+                    color = AppColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "Choose your Shift launcher icon style",
+                    color = AppColors.TextMuted,
+                    fontSize = 12.sp
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            iconOptions.forEach { (iconId, label, fgRes) ->
+                val isSelected = selectedIconId == iconId
+                val cardShape = RoundedCornerShape(16.dp)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(cardShape)
+                        .background(
+                            if (isSelected) AppColors.AccentGold.copy(alpha = 0.14f)
+                            else if (AppColors.IsLight) Color.Black.copy(alpha = 0.05f)
+                            else Color.White.copy(alpha = 0.06f)
+                        )
+                        .border(
+                            width = if (isSelected) 1.5.dp else 0.8.dp,
+                            color = if (isSelected) AppColors.AccentGold else Color.White.copy(alpha = 0.12f),
+                            shape = cardShape
+                        )
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectIcon(iconId)
+                        }
+                        .padding(vertical = 10.dp, horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.Black)
+                            .border(
+                                width = 0.8.dp,
+                                color = Color.White.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(14.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = fgRes),
+                            contentDescription = label,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = 1.48f
+                                    scaleY = 1.48f
+                                }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(7.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) AppColors.AccentGold else AppColors.TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = AppColors.AccentGold,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
