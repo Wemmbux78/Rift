@@ -194,7 +194,66 @@ class DepthWallpaperService : WallpaperService() {
             }
         }
 
-        private fun setSurfaceFrameRate(fps: Float) {
+        // Charging animation
+        private val chargeFx = ChargingEffectRenderer()
+        private var isCharging = false
+        private var chargeStartNanos = 0L
+        private var chargeTriggerMs = 0L
+        private var pendingChargeMs = 0L
+        private val chargeCallback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                val tooLong = SystemClock.elapsedRealtime() - chargeTriggerMs > 10_000L
+                // Wake and morph loops already redraw, so don't draw the same frame twice
+                if (isCharging && isVisible && !isWakeAnimating && !isMorphing) drawWallpaper()
+                if (isCharging && isVisible && !tooLong) {
+                    Choreographer.getInstance().postFrameCallback(this)
+                } else {
+                    stopCharging()
+                    handler.removeCallbacks(updateRunnable)
+                    scheduleNextUpdate()
+                }
+            }
+        }
+        private val chargingReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_POWER_CONNECTED) startCharging()
+            }
+        }
+
+        private fun startCharging() {
+            if (!::config.isInitialized || config.chargingStyle == "off") return
+            if (powerManager?.isPowerSaveMode == true) return
+            if (!isVisible) {
+                pendingChargeMs = SystemClock.elapsedRealtime()
+                return
+            }
+            stopCharging()
+            isCharging = true
+            chargeStartNanos = 0L
+            chargeTriggerMs = SystemClock.elapsedRealtime()
+            setSurfaceFrameRate(120f)
+            Choreographer.getInstance().postFrameCallback(chargeCallback)
+        }
+
+        private fun stopCharging() {
+            isCharging = false
+            chargeFx.set("off", 1f)
+            Choreographer.getInstance().removeFrameCallback(chargeCallback)
+            if (!isWakeAnimating && !isMorphing) setSurfaceFrameRate(0f)
+        }
+
+        private fun updateChargeProgress() {
+            if (!isCharging) return
+            val now = System.nanoTime()
+            if (chargeStartNanos == 0L) chargeStartNanos = now
+            val duration = config.chargingDurationMs.coerceIn(1000, 5000) * 1_000_000f
+            val progress = (now - chargeStartNanos) / duration
+            chargeFx.set(config.chargingStyle, progress)
+            if (progress >= 1f) isCharging = false
+        }
+
+        private fun setSurfaceFrameRate(requested: Float) {
+            val fps = if (isCharging) 120f else requested
             if (Build.VERSION.SDK_INT >= 30) {
                 try {
                     surfaceHolder.surface.setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
@@ -300,6 +359,7 @@ class DepthWallpaperService : WallpaperService() {
                         isUnlockAnimating = false
                         stopWakeLoop()
                         lastWakeTriggerMs = 0L
+                        stopCharging()
                         stopMorph()
                         morphPlayed = false
                         homeZoomAlpha = 1f
@@ -349,16 +409,19 @@ class DepthWallpaperService : WallpaperService() {
                 addAction(Intent.ACTION_SCREEN_OFF)
             }
             registerReceiver(lockStateReceiver, filter)
+            registerReceiver(chargingReceiver, IntentFilter(Intent.ACTION_POWER_CONNECTED))
             loadConfigAndBitmaps()
         }
 
         override fun onDestroy() {
             super.onDestroy()
+            stopCharging()
             stopWakeLoop()
             stopMorph()
             unregisterGyroSensor()
             try {
                 unregisterReceiver(lockStateReceiver)
+                unregisterReceiver(chargingReceiver)
             } catch (_: Exception) {
             }
             val prefs = getSharedPreferences(WallpaperConfig.PREFS_NAME, Context.MODE_PRIVATE)
@@ -379,6 +442,10 @@ class DepthWallpaperService : WallpaperService() {
                     pendingWakeOnVisible = false
                     triggerWakeAnimation()
                 }
+                if (pendingChargeMs != 0L && SystemClock.elapsedRealtime() - pendingChargeMs < 5000L) {
+                    startCharging()
+                }
+                pendingChargeMs = 0L
                 drawWallpaper()
                 handler.removeCallbacks(updateRunnable)
                 handler.removeCallbacks(midnightRunnable)
@@ -386,6 +453,7 @@ class DepthWallpaperService : WallpaperService() {
                 if (config.showDate) scheduleMidnightUpdate()
             } else {
                 isUnlockAnimating = false
+                stopCharging()
                 stopWakeLoop()
                 stopMorph()
                 homeZoomAlpha = 1f
@@ -778,11 +846,13 @@ class DepthWallpaperService : WallpaperService() {
                 }
             }
 
-            val canvas = try {
+            val surfaceCanvas = try {
                 surfaceHolder.lockHardwareCanvas()
             } catch (_: Exception) {
                 surfaceHolder.lockCanvas()
             } ?: return
+            updateChargeProgress()
+            val canvas = chargeFx.begin(surfaceCanvas, canvasWidth, canvasHeight)
             try {
                 if (wasLocked && !isLocked) {
                     triggerUnlockTransition()
@@ -1018,6 +1088,7 @@ class DepthWallpaperService : WallpaperService() {
                             canvas.scale(clockWakeScaleX, clockWakeScaleY, wakePivotX, wakePivotY)
                         }
                         drawClock(canvas, if (splitDepth) ClockDrawPass.BACK_ONLY else ClockDrawPass.ALL, animPhase)
+                        chargeFx.digits(canvas, canvasHeight) { drawClock(canvas, if (splitDepth) ClockDrawPass.BACK_ONLY else ClockDrawPass.ALL, animPhase) }
                         canvas.restore()
                         if (clockAlpha < 0.999f) canvas.restore()
                     }
@@ -1031,6 +1102,7 @@ class DepthWallpaperService : WallpaperService() {
                         )
                         canvas.restore()
                     }
+                    if (isLocked) chargeFx.behindSubject(canvas)
                     if (::config.isInitialized && config.depthEnabled) {
                         drawForeground(
                             canvas,
@@ -1058,6 +1130,7 @@ class DepthWallpaperService : WallpaperService() {
                             canvas.scale(clockWakeScaleX, clockWakeScaleY, wakePivotX, wakePivotY)
                         }
                         drawClock(canvas, ClockDrawPass.FRONT_ONLY, animPhase)
+                        chargeFx.digits(canvas, canvasHeight) { drawClock(canvas, ClockDrawPass.FRONT_ONLY, animPhase) }
                         canvas.restore()
                         if (clockAlpha < 0.999f) canvas.restore()
                     }
@@ -1120,7 +1193,12 @@ class DepthWallpaperService : WallpaperService() {
             } catch (e: Exception) {
                 Log.e(TAG, "Error drawing wallpaper", e)
             } finally {
-                surfaceHolder.unlockCanvasAndPost(canvas)
+                try {
+                    chargeFx.end(surfaceCanvas)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error drawing charging effect", e)
+                }
+                surfaceHolder.unlockCanvasAndPost(surfaceCanvas)
             }
         }
 
@@ -1276,7 +1354,7 @@ class DepthWallpaperService : WallpaperService() {
 
         private fun scheduleNextUpdate() {
             if (!isVisible) return
-            if (isWakeAnimating || isMorphing) return // Choreographer drives these frames
+            if (isWakeAnimating || isMorphing || isCharging) return // Choreographer drives these frames
             if (isUnlockAnimating || isSwipeSpringing) {
                 handler.postDelayed(updateRunnable, 16L)
                 return
