@@ -1185,7 +1185,7 @@ fun StudioScreen(
             },
             text = {
                 Text(
-                    "To prevent your device from pausing the live wallpaper clock in the background, allow Rift to run without battery restrictions.",
+                    "To prevent your device from pausing the live wallpaper clock in the background, allow Shift to run without battery restrictions.",
                     color = AppColors.TextSecondary
                 )
             },
@@ -1225,14 +1225,44 @@ fun StudioScreen(
                         config = wallpaperConfig,
                         target = target
                     )
-                    isLoading = false
                     result.onSuccess { msg ->
+                        val activeId = savedProjectId
+                        if (activeId != null) {
+                            val prev = savedProjectRecord
+                            if (prev != null && hasUnsavedChanges) {
+                                val thumbPath = withContext(Dispatchers.Default) {
+                                    val bmp = renderProjectThumbnail(context, wallpaperData, wallpaperConfig)
+                                    bmp?.let {
+                                        val path = FileManager.saveThumbnail(context, it)
+                                        it.recycle()
+                                        path
+                                    }
+                                }
+                                val updatedProject = prev.copy(
+                                    modifiedAtMillis = System.currentTimeMillis(),
+                                    thumbnailPath = thumbPath ?: prev.thumbnailPath,
+                                    isActive = true,
+                                    originalImagePath = wallpaperData.originalImagePath,
+                                    foregroundImagePath = wallpaperData.foregroundImagePath,
+                                    configJson = WallpaperProject.encodeConfig(wallpaperConfig)
+                                )
+                                repo.saveProject(updatedProject)
+                                savedProjectRecord = updatedProject
+                                initialData = wallpaperData
+                                initialConfig = wallpaperConfig
+                            }
+                            repo.setActive(activeId)
+                            savedProjectRecord = savedProjectRecord?.copy(isActive = true)
+                            onProjectSaved()
+                        }
+                        isLoading = false
                         if (msg != null) {
                             snackbarHostState.showSnackbar(msg)
                         } else if (target != WallpaperApplyTarget.LIVE_HOME_ONLY) {
                             awaitingDualLockTip = true
                         }
                     }.onFailure { err ->
+                        isLoading = false
                         snackbarHostState.showSnackbar("Failed to apply: ${err.message}")
                     }
                 }
