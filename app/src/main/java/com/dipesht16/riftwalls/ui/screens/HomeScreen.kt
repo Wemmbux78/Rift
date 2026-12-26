@@ -693,7 +693,7 @@ fun HomeScreen(
                 ) {
                     val headerFont = remember { FontFamily(Font(R.font.party_confetti)) }
                     ChristmasHeaderTitle(
-                        text = "Rift Walls",
+                        text = "Sift Walls",
                         fontFamily = headerFont,
                         fontSize = 26.sp,
                         letterSpacing = 0.6.sp
