@@ -18,9 +18,9 @@ data class AppSettings(
     val appTheme: String = "system",
     val appIcon: String = "default"
 ) {
-    fun save(context: Context) {
+    private fun writeToPrefs(context: Context): android.content.SharedPreferences.Editor {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
+        return prefs.edit()
             .putString(KEY_QUALITY_PRESET, qualityPreset)
             .putBoolean(KEY_UPDATE_EVERY_MINUTE, updateEveryMinute)
             .putBoolean(KEY_USE_24_HOUR, use24Hour)
@@ -30,7 +30,14 @@ data class AppSettings(
             .putBoolean(KEY_COLLECTION_COVERFLOW, collectionCoverflowEnabled)
             .putString(KEY_APP_THEME, appTheme)
             .putString(KEY_APP_ICON, appIcon)
-            .apply()
+    }
+
+    fun save(context: Context) {
+        writeToPrefs(context).apply()
+    }
+
+    fun saveSync(context: Context): Boolean {
+        return writeToPrefs(context).commit()
     }
 
     fun effectiveQualityPreset(context: Context): String {
