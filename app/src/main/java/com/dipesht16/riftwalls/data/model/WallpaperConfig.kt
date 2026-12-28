@@ -107,6 +107,7 @@ data class WallpaperConfig(
     val parallaxEnabled: Boolean = false,
     val gyroParallaxEnabled: Boolean = false,
     val parallaxStrength: Float = 0.5f,
+    val motionIntensity: Float = 1.0f,
 
     // Screen Wake-Up Animations (Phase 2)
     val wakeClockStyle: String = "stretch", // "off" | "stretch" | "pop" | "rise" | "tilt" | "breathe"
@@ -196,6 +197,7 @@ data class WallpaperConfig(
             putBoolean("parallaxEnabled", parallaxEnabled)
             putBoolean("gyroParallaxEnabled", gyroParallaxEnabled)
             putFloat("parallaxStrength", parallaxStrength)
+            putFloat("motionIntensity", motionIntensity)
             putString("wakeClockStyle", wakeClockStyle)
             putString("wakeWallpaperMotion", wakeWallpaperMotion)
             putBoolean("homeMorphEnabled", homeMorphEnabled)
@@ -399,6 +401,7 @@ data class WallpaperConfig(
                 parallaxEnabled = prefs.getBoolean("parallaxEnabled", false),
                 gyroParallaxEnabled = prefs.getBoolean("gyroParallaxEnabled", false),
                 parallaxStrength = prefs.getFloat("parallaxStrength", 0.5f),
+                motionIntensity = prefs.getFloat("motionIntensity", 1.0f),
                 wakeClockStyle = prefs.getString("wakeClockStyle", "stretch") ?: "stretch",
                 wakeWallpaperMotion = prefs.getString("wakeWallpaperMotion", "zoom_out") ?: "zoom_out",
                 homeMorphEnabled = prefs.getBoolean("homeMorphEnabled", false),
