@@ -1129,11 +1129,12 @@ class DepthWallpaperService : WallpaperService() {
                 val shiftY = combinedY * maxShiftPx
                 val parallaxScalePad = if (parallaxActive) 0.08f * strength else 0f
 
-                val settleProgress = if (isUnlockAnimating) 1f - unlockProgress else 0f
+                val motionScale = if (::config.isInitialized) config.motionIntensity.coerceIn(0.4f, 1.6f) else 1f
+                val settleProgress = if (isUnlockAnimating) (1f - unlockProgress) * motionScale else 0f
                 val bgAnimActive = isWakeAnimating && bgWallT < 1f
                 val fgAnimActive = isWakeAnimating && fgWallT < 1f
-                val bgRem = 1f - easedBg
-                val fgRem = 1f - easedFg
+                val bgRem = (1f - easedBg) * motionScale
+                val fgRem = (1f - easedFg) * motionScale
 
                 val wakeBgExtra = when (bgWakeMode) {
                     "zoom_out" -> if (bgAnimActive) 0.055f * bgRem else 0f
