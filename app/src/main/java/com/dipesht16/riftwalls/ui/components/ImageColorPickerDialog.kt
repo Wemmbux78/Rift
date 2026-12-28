@@ -405,7 +405,23 @@ private fun colorDist(c1: Int, c2: Int): Float {
     return sqrt(dr * dr + dg * dg + db * db)
 }
 
-private fun extractWallpaperSwatches(bitmap: Bitmap, maxSwatches: Int = 6): List<Int> {
+internal suspend fun extractSwatchesFromPath(imagePath: String, maxSwatches: Int = 6): List<Int> =
+    withContext(Dispatchers.IO) {
+        val loaded = BitmapLoader.loadOptimizedBitmap(imagePath, 240, 420) ?: return@withContext emptyList()
+        val safeBmp = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            loaded.config == Bitmap.Config.HARDWARE
+        ) {
+            loaded.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            loaded
+        }
+        val swatches = safeBmp?.let { extractWallpaperSwatches(it, maxSwatches) } ?: emptyList()
+        if (safeBmp !== loaded) safeBmp?.recycle()
+        swatches
+    }
+
+internal fun extractWallpaperSwatches(bitmap: Bitmap, maxSwatches: Int = 6): List<Int> {
     if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return emptyList()
     val buckets = HashMap<Int, ColorBucket>()
     val grid = 20

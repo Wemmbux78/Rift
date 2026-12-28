@@ -1,5 +1,6 @@
 package com.dipesht16.riftwalls.ui.components
 
+import android.content.Context
 import android.graphics.Color as AndroidColor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -48,6 +49,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -73,9 +77,40 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.dipesht16.riftwalls.R
 import com.dipesht16.riftwalls.ui.theme.AppColors
+import java.io.File
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+val LocalStudioWallpaperPath = compositionLocalOf<String?> { null }
+
+private object RecentColorsStore {
+    private const val PREFS_NAME = "rift_recent_colors"
+    private const val KEY_COLORS = "recent_colors_csv"
+    private const val MAX_RECENT = 5
+
+    fun getRecentColors(context: Context): List<Int> {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_COLORS, null) ?: return emptyList()
+        return raw.split(',')
+            .mapNotNull { it.toIntOrNull() }
+            .take(MAX_RECENT)
+    }
+
+    fun recordColors(context: Context, vararg colors: Int) {
+        val current = getRecentColors(context).toMutableList()
+        colors.forEach { argb ->
+            val opaque = argb or 0xFF000000.toInt()
+            current.removeAll { (it and 0xFFFFFF) == (opaque and 0xFFFFFF) }
+            current.add(0, opaque)
+        }
+        val trimmed = current.take(MAX_RECENT)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_COLORS, trimmed.joinToString(","))
+            .apply()
+    }
+}
 
 private data class GradientPreset(
     val name: String,
@@ -416,6 +451,7 @@ fun ColorPickerBottomSheet(
     title: String,
     initialColor: Int,
     defaultColor: Int = -1,
+    imagePath: String? = LocalStudioWallpaperPath.current,
     allowGradient: Boolean = false,
     initialGradientEnabled: Boolean = false,
     initialSecondaryColor: Int = 0xFF74EBD5.toInt(),
@@ -424,8 +460,21 @@ fun ColorPickerBottomSheet(
     onApply: (Int) -> Unit,
     onApplyGradient: ((startColor: Int, endColor: Int, angle: Float) -> Unit)? = null
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val hasValidImage = remember(imagePath) { !imagePath.isNullOrBlank() && File(imagePath).exists() }
+    var imageSwatches by remember(imagePath) { mutableStateOf<List<Int>>(emptyList()) }
+    val recentColors = remember { RecentColorsStore.getRecentColors(context) }
+
+    LaunchedEffect(imagePath, hasValidImage) {
+        imageSwatches = if (hasValidImage && imagePath != null) {
+            extractSwatchesFromPath(imagePath, maxSwatches = 6)
+        } else {
+            emptyList()
+        }
+    }
 
     var isGradientMode by remember(initialGradientEnabled, allowGradient) {
         mutableStateOf(allowGradient && initialGradientEnabled)
@@ -977,6 +1026,88 @@ fun ColorPickerBottomSheet(
                     )
                 }
 
+                // Colors from Image (placed above Recent Colors)
+                if (imageSwatches.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(R.string.color_from_image),
+                        color = AppColors.TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        imageSwatches.forEach { swatchArgb ->
+                            val isPicked = (currentArgb and 0xFFFFFF) == (swatchArgb and 0xFFFFFF)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(swatchArgb))
+                                    .border(
+                                        width = if (isPicked) 2.5.dp else 1.dp,
+                                        color = if (isPicked) AppColors.AccentGold else Color.White.copy(alpha = 0.35f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        loadColorIntoPicker(swatchArgb)
+                                        if (isGradientMode && activeStop == 1) {
+                                            endArgb = swatchArgb
+                                        } else {
+                                            startArgb = swatchArgb
+                                        }
+                                    }
+                            )
+                        }
+                    }
+                }
+
+                // Recent Colors (up to 5)
+                if (recentColors.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = stringResource(R.string.color_recent),
+                        color = AppColors.TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        recentColors.forEach { recentArgb ->
+                            val isPicked = (currentArgb and 0xFFFFFF) == (recentArgb and 0xFFFFFF)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(recentArgb))
+                                    .border(
+                                        width = if (isPicked) 2.5.dp else 1.dp,
+                                        color = if (isPicked) AppColors.AccentGold else Color.White.copy(alpha = 0.35f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        loadColorIntoPicker(recentArgb)
+                                        if (isGradientMode && activeStop == 1) {
+                                            endArgb = recentArgb
+                                        } else {
+                                            startArgb = recentArgb
+                                        }
+                                    }
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(18.dp))
 
                 // Bottom Reset & Apply Buttons
@@ -1014,8 +1145,10 @@ fun ColorPickerBottomSheet(
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (isGradientMode && onApplyGradient != null) {
+                                    RecentColorsStore.recordColors(context, endArgb, startArgb)
                                     onApplyGradient(startArgb, endArgb, gradientAngle)
                                 } else {
+                                    RecentColorsStore.recordColors(context, currentArgb)
                                     onApply(currentArgb)
                                 }
                             },

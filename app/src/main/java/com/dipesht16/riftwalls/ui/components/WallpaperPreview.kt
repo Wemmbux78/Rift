@@ -118,7 +118,8 @@ fun WallpaperPreview(
     customTextReplayToken: Int = 0,
     previewChargeTier: String = ChargingEffectRenderer.TIER_DEFAULT,
     previewHomeFraming: Boolean = false,
-    previewTonePreset: String = "auto"
+    previewTonePreset: String = "auto",
+    allowCompactGyro: Boolean = false
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -185,7 +186,7 @@ fun WallpaperPreview(
             } else 0f
 
             val parallaxActive = config.parallaxEnabled
-            val gyroPreviewActive = parallaxActive && config.gyroParallaxEnabled && (showFrame || widthPx >= 500f)
+            val gyroPreviewActive = parallaxActive && config.gyroParallaxEnabled && (showFrame || allowCompactGyro || widthPx >= 500f)
             val (tiltX, tiltY) = rememberGyroParallaxOffset(enabled = gyroPreviewActive)
             val glintSync = if (gyroPreviewActive && config.liquidGlassClockEnabled && config.glassShimmerEnabled) {
                 tiltX * 0.18f

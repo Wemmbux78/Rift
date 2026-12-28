@@ -4,9 +4,25 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +33,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +44,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -40,18 +61,22 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +84,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -215,13 +241,14 @@ fun DepthSliderRow(
     max: Float,
     isEnabled: Boolean,
     onValueChange: (Float) -> Unit,
-    onReset: (() -> Unit)? = null
+    onReset: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     val titleColor = if (isEnabled) AppColors.TextPrimary else AppColors.TextMuted
     val valColor = if (isEnabled) AppColors.AccentGold else AppColors.TextMuted
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -230,18 +257,22 @@ fun DepthSliderRow(
             Text(
                 text = label,
                 color = titleColor,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).padding(end = 6.dp)
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = valueText,
                     color = valColor,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
                 if (isEnabled && onReset != null) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     LiquidGlassResetButton(
                         contentDescription = "Reset $label",
                         onClick = {
@@ -252,7 +283,7 @@ fun DepthSliderRow(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         LiquidGlassSliderTrack(
             value = value,
             min = min,
@@ -265,13 +296,64 @@ fun DepthSliderRow(
 }
 
 @Composable
+fun DepthSliderPairRow(
+    leftLabel: String,
+    leftValueText: String,
+    leftValue: Float,
+    leftMin: Float,
+    leftMax: Float,
+    leftEnabled: Boolean,
+    onLeftChange: (Float) -> Unit,
+    onLeftReset: (() -> Unit)? = null,
+    rightLabel: String,
+    rightValueText: String,
+    rightValue: Float,
+    rightMin: Float,
+    rightMax: Float,
+    rightEnabled: Boolean,
+    onRightChange: (Float) -> Unit,
+    onRightReset: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DepthSliderRow(
+            label = leftLabel,
+            valueText = leftValueText,
+            value = leftValue,
+            min = leftMin,
+            max = leftMax,
+            isEnabled = leftEnabled,
+            onValueChange = onLeftChange,
+            onReset = onLeftReset,
+            modifier = Modifier.weight(1f)
+        )
+        DepthSliderRow(
+            label = rightLabel,
+            valueText = rightValueText,
+            value = rightValue,
+            min = rightMin,
+            max = rightMax,
+            isEnabled = rightEnabled,
+            onValueChange = onRightChange,
+            onReset = onRightReset,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
 fun LiquidGlassSliderTrack(
     value: Float,
     min: Float,
     max: Float,
     isEnabled: Boolean = true,
     onValueChange: (Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    valueText: String? = null
 ) {
     val view = LocalView.current
     val clamped = value.coerceIn(min, max)
@@ -313,7 +395,7 @@ fun LiquidGlassSliderTrack(
 
     Box(
         modifier = modifier
-            .height(28.dp)
+            .height(24.dp)
             .alpha(if (isEnabled) 1f else 0.45f)
             .liquidGlass(shape = RoundedCornerShape(50), surfaceAlpha = 0.12f, blurRadiusDp = 12f)
             .clip(RoundedCornerShape(50))
@@ -352,11 +434,12 @@ fun LiquidGlassSliderTrack(
                 val h = size.height
                 val corner = CornerRadius(h / 2f, h / 2f)
 
-                // Outer subtle translucent refractive glass capsule track (no hard gray)
+                // Whole-bar frosted glass base with beveled rim
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.04f),
+                            Color.White.copy(alpha = 0.11f),
+                            Color.White.copy(alpha = 0.05f),
                             Color.White.copy(alpha = 0.08f)
                         )
                     ),
@@ -365,25 +448,25 @@ fun LiquidGlassSliderTrack(
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.26f),
-                            Color.White.copy(alpha = 0.08f)
+                            Color.White.copy(alpha = 0.30f),
+                            Color.White.copy(alpha = 0.10f)
                         )
                     ),
                     cornerRadius = corner,
                     style = Stroke(width = 1.dp.toPx())
                 )
 
-                // Fine precision dial grooves across the track
-                val grooveInset = h * 0.55f
+                // Full-width precision ledges/grooves across the frosted bar
+                val grooveInset = h * 0.50f
                 val grooveSpan = (w - grooveInset * 2f).coerceAtLeast(1f)
                 val grooveStroke = 0.85.dp.toPx()
                 for (i in 0..detentSteps) {
                     val gx = grooveInset + (i.toFloat() / detentSteps) * grooveSpan
                     val isMajor = i % 4 == 0 || i == detentSteps
-                    val topY = if (isMajor) h * 0.28f else h * 0.35f
-                    val botY = if (isMajor) h * 0.72f else h * 0.65f
+                    val topY = if (isMajor) h * 0.24f else h * 0.33f
+                    val botY = if (isMajor) h * 0.76f else h * 0.67f
                     drawLine(
-                        color = Color.White.copy(alpha = if (isMajor) 0.17f else 0.09f),
+                        color = Color.White.copy(alpha = if (isMajor) 0.20f else 0.10f),
                         start = Offset(gx, topY),
                         end = Offset(gx, botY),
                         strokeWidth = grooveStroke,
@@ -391,81 +474,104 @@ fun LiquidGlassSliderTrack(
                     )
                 }
 
-                // Active Liquid Glass inner pill
-                val minPillW = h
-                val pillW = (minPillW + (w - minPillW) * fraction).coerceIn(minPillW, w)
-                val pillCorner = CornerRadius(h / 2f, h / 2f)
-
-                // Translucent refractive glass body
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (isDragging) 0.14f else 0.09f),
-                            Color.White.copy(alpha = if (isDragging) 0.24f else 0.17f)
-                        ),
-                        startX = 0f,
-                        endX = pillW
-                    ),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(pillW, h),
-                    cornerRadius = pillCorner
-                )
-
-                // Subtle cool/gold refraction tint when enabled
-                if (isEnabled) {
+                // Clipped Sweep Fill (no awkward circle cap at 0%)
+                val pillW = (w * fraction).coerceIn(0f, w)
+                if (pillW > 2.dp.toPx()) {
+                    val fillCorner = CornerRadius(h / 2f, h / 2f)
                     drawRoundRect(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
-                                AppColors.AccentGold.copy(alpha = 0.04f),
-                                AppColors.AccentGold.copy(alpha = if (isDragging) 0.18f else 0.11f)
+                                Color.White.copy(alpha = if (isDragging) 0.12f else 0.08f),
+                                Color.White.copy(alpha = if (isDragging) 0.22f else 0.15f)
                             ),
                             startX = 0f,
                             endX = pillW
                         ),
                         topLeft = Offset(0f, 0f),
                         size = Size(pillW, h),
-                        cornerRadius = pillCorner
+                        cornerRadius = fillCorner
+                    )
+
+                    if (isEnabled) {
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    AppColors.AccentGold.copy(alpha = 0.05f),
+                                    AppColors.AccentGold.copy(alpha = if (isDragging) 0.22f else 0.14f)
+                                ),
+                                startX = 0f,
+                                endX = pillW
+                            ),
+                            topLeft = Offset(0f, 0f),
+                            size = Size(pillW, h),
+                            cornerRadius = fillCorner
+                        )
+                    }
+
+                    // Specular catchlight & crisp leading edge
+                    val catchCenter = Offset(x = (pillW - h * 0.35f).coerceAtLeast(0f), y = h * 0.28f)
+                    drawRoundRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (isDragging) 0.55f else 0.40f),
+                                Color(0xFFB8E2FF).copy(alpha = 0.14f),
+                                Color.Transparent
+                            ),
+                            center = catchCenter,
+                            radius = h * 0.68f
+                        ),
+                        topLeft = Offset(0f, 0f),
+                        size = Size(pillW, h),
+                        cornerRadius = fillCorner
+                    )
+
+                    val inset = 0.75.dp.toPx()
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = if (isDragging) 0.82f else 0.62f)
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(pillW, h)
+                        ),
+                        topLeft = Offset(inset, inset),
+                        size = Size((pillW - inset * 2f).coerceAtLeast(1f), (h - inset * 2f).coerceAtLeast(1f)),
+                        cornerRadius = CornerRadius((h - inset * 2f) / 2f, (h - inset * 2f) / 2f),
+                        style = Stroke(width = 1.1.dp.toPx())
                     )
                 }
-
-                // Specular top-right catchlight near leading edge of the pill
-                val catchCenter = Offset(
-                    x = (pillW - h * 0.42f).coerceAtLeast(h * 0.42f),
-                    y = h * 0.28f
-                )
-                drawRoundRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (isDragging) 0.68f else 0.52f),
-                            Color(0xFFB8E2FF).copy(alpha = 0.16f),
-                            Color.Transparent
-                        ),
-                        center = catchCenter,
-                        radius = h * 0.72f
-                    ),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(pillW, h),
-                    cornerRadius = pillCorner
-                )
-
-                // Crisp liquid glass rim border around the active pill
-                val inset = 0.75.dp.toPx()
-                drawRoundRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.35f),
-                            Color.White.copy(alpha = if (isDragging) 0.88f else 0.70f),
-                            Color.White.copy(alpha = 0.20f)
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(pillW, h)
-                    ),
-                    topLeft = Offset(inset, inset),
-                    size = Size((pillW - inset * 2f).coerceAtLeast(1f), (h - inset * 2f).coerceAtLeast(1f)),
-                    cornerRadius = CornerRadius((h - inset * 2f) / 2f, (h - inset * 2f) / 2f),
-                    style = Stroke(width = 1.2.dp.toPx())
-                )
             }
+        if (label != null || valueText != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 11.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (label != null) {
+                    Text(
+                        text = label,
+                        color = if (isEnabled) AppColors.TextPrimary else AppColors.TextMuted,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).padding(end = 6.dp)
+                    )
+                }
+                if (valueText != null) {
+                    Text(
+                        text = valueText,
+                        color = if (isEnabled) AppColors.AccentGold else AppColors.TextMuted,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
         }
 }
 
@@ -663,14 +769,18 @@ fun DateTabContent(
     config: WallpaperConfig,
     isEnabled: Boolean,
     onConfigChanged: (WallpaperConfig) -> Unit,
-    onReplayCustomText: () -> Unit = {}
+    scrollable: Boolean = true
 ) {
     val haptic = LocalHapticFeedback.current
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+        modifier = if (scrollable) {
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        } else {
+            Modifier.fillMaxWidth()
+        }
     ) {
         Row(
             modifier = Modifier
@@ -719,31 +829,48 @@ fun DateTabContent(
                 isEnabled = slidersEnabled,
                 onValueChange = { onConfigChanged(config.copy(dateFontSize = it)) }
             )
-            Spacer(modifier = Modifier.height(20.dp))
-            DepthSliderRow(
-                label = stringResource(R.string.studio_horiz_pos),
-                valueText = "${(config.dateHorizontalPos * 100f).roundToInt()}%",
-                value = config.dateHorizontalPos,
-                min = 0f,
-                max = 2.0f,
-                isEnabled = slidersEnabled,
-                onValueChange = { onConfigChanged(config.copy(dateHorizontalPos = it)) }
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-            DepthSliderRow(
-                label = stringResource(R.string.studio_vert_pos),
-                valueText = "${(config.dateVerticalPos * 100f).roundToInt()}%",
-                value = config.dateVerticalPos,
-                min = 0f,
-                max = 2.0f,
-                isEnabled = slidersEnabled,
-                onValueChange = { onConfigChanged(config.copy(dateVerticalPos = it)) }
+            Spacer(modifier = Modifier.height(14.dp))
+            DepthSliderPairRow(
+                leftLabel = "Pos X",
+                leftValueText = "${(config.dateHorizontalPos * 100f).roundToInt()}%",
+                leftValue = config.dateHorizontalPos,
+                leftMin = 0f,
+                leftMax = 2.0f,
+                leftEnabled = slidersEnabled,
+                onLeftChange = { onConfigChanged(config.copy(dateHorizontalPos = it)) },
+                rightLabel = "Pos Y",
+                rightValueText = "${(config.dateVerticalPos * 100f).roundToInt()}%",
+                rightValue = config.dateVerticalPos,
+                rightMin = 0f,
+                rightMax = 2.0f,
+                rightEnabled = slidersEnabled,
+                onRightChange = { onConfigChanged(config.copy(dateVerticalPos = it)) }
             )
         }
 
-        Spacer(modifier = Modifier.height(22.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-        Spacer(modifier = Modifier.height(18.dp))
+        if (!isEnabled) UnlockControlsHint()
+    }
+}
+
+@Composable
+fun CustomTextTabContent(
+    config: WallpaperConfig,
+    isEnabled: Boolean,
+    onConfigChanged: (WallpaperConfig) -> Unit,
+    onReplayCustomText: () -> Unit = {},
+    scrollable: Boolean = true
+) {
+    val haptic = LocalHapticFeedback.current
+    Column(
+        modifier = if (scrollable) {
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        } else {
+            Modifier.fillMaxWidth()
+        }
+    ) {
         Text(
             text = stringResource(R.string.studio_custom_text),
             color = if (isEnabled) Color.White else Color.Gray,
@@ -906,131 +1033,57 @@ fun DateTabContent(
                     "tilt" to "3D Swing"
                 )
             }
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(end = 8.dp)
-            ) {
-                items(customTextAnimations, key = { it.first }) { (mode, label) ->
-                    val selected = config.customTextAnimStyle == mode
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
-                            .clickable(enabled = isEnabled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onConfigChanged(config.copy(customTextAnimStyle = mode))
-                                if (mode != "off") onReplayCustomText()
-                            }
-                            .padding(horizontal = 15.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
+            StudioDropdownSelector(
+                title = "Entrance Style",
+                options = customTextAnimations,
+                selectedKey = config.customTextAnimStyle,
+                isEnabled = isEnabled,
+                onSelect = { mode ->
+                    onConfigChanged(config.copy(customTextAnimStyle = mode))
+                    if (mode != "off") onReplayCustomText()
                 }
-            }
+            )
             if (config.customTextAnimStyle != "off") {
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Animation Duration",
-                    color = AppColors.TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                val durationOptions = remember {
-                    listOf(
-                        500 to "0.5s",
-                        800 to "0.8s",
-                        1000 to "1s",
-                        1500 to "1.5s",
-                        2000 to "2s",
-                        3000 to "3s",
-                        4000 to "4s",
-                        5000 to "5s"
-                    )
-                }
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(end = 8.dp)
-                ) {
-                    items(durationOptions, key = { it.first }) { (ms, label) ->
-                        val selected = config.customTextAnimDurationMs == ms
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
-                                .clickable(enabled = isEnabled) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onConfigChanged(config.copy(customTextAnimDurationMs = ms))
-                                    onReplayCustomText()
-                                }
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
+                val durSec = config.customTextAnimDurationMs.coerceIn(500, 5000) / 1000f
+                DepthSliderRow(
+                    label = "Animation Duration",
+                    valueText = String.format("%.1fs", durSec),
+                    value = config.customTextAnimDurationMs.coerceIn(500, 5000).toFloat(),
+                    min = 500f,
+                    max = 5000f,
+                    isEnabled = isEnabled,
+                    onValueChange = { raw ->
+                        val snapped = ((raw / 100f).roundToInt() * 100).coerceIn(500, 5000)
+                        if (snapped != config.customTextAnimDurationMs) {
+                            onConfigChanged(config.copy(customTextAnimDurationMs = snapped))
                         }
+                    },
+                    onReset = {
+                        onConfigChanged(config.copy(customTextAnimDurationMs = 1000))
+                        onReplayCustomText()
                     }
-                }
-
+                )
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Start Delay",
-                    color = AppColors.TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                val delayOptions = remember {
-                    listOf(
-                        0 to "0s",
-                        150 to "0.15s",
-                        300 to "0.3s",
-                        500 to "0.5s",
-                        800 to "0.8s",
-                        1000 to "1.0s",
-                        1500 to "1.5s"
-                    )
-                }
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(end = 8.dp)
-                ) {
-                    items(delayOptions, key = { it.first }) { (ms, label) ->
-                        val selected = config.customTextAnimDelayMs == ms
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
-                                .clickable(enabled = isEnabled) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onConfigChanged(config.copy(customTextAnimDelayMs = ms))
-                                    onReplayCustomText()
-                                }
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
+                val delaySec = config.customTextAnimDelayMs.coerceIn(0, 1500) / 1000f
+                DepthSliderRow(
+                    label = "Start Delay",
+                    valueText = String.format("%.2fs", delaySec),
+                    value = config.customTextAnimDelayMs.coerceIn(0, 1500).toFloat(),
+                    min = 0f,
+                    max = 1500f,
+                    isEnabled = isEnabled,
+                    onValueChange = { raw ->
+                        val snapped = ((raw / 50f).roundToInt() * 50).coerceIn(0, 1500)
+                        if (snapped != config.customTextAnimDelayMs) {
+                            onConfigChanged(config.copy(customTextAnimDelayMs = snapped))
                         }
+                    },
+                    onReset = {
+                        onConfigChanged(config.copy(customTextAnimDelayMs = 0))
+                        onReplayCustomText()
                     }
-                }
+                )
             }
         }
 
@@ -1042,7 +1095,8 @@ fun DateTabContent(
 fun DateSettingsTabContent(
     config: WallpaperConfig,
     isEnabled: Boolean,
-    onConfigChanged: (WallpaperConfig) -> Unit
+    onConfigChanged: (WallpaperConfig) -> Unit,
+    scrollable: Boolean = true
 ) {
     val haptic = LocalHapticFeedback.current
     val dateStyleEnabled = isEnabled && config.showDate
@@ -1057,10 +1111,14 @@ fun DateSettingsTabContent(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+        modifier = if (scrollable) {
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        } else {
+            Modifier.fillMaxWidth()
+        }
     ) {
         if (isEnabled && !config.showDate) {
             Text(
@@ -1124,57 +1182,24 @@ fun DateSettingsTabContent(
             }
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(18.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        Spacer(modifier = Modifier.height(16.dp))
         StudioSectionHeader(
             title = stringResource(R.string.studio_date_format),
             isEnabled = dateStyleEnabled,
             onReset = { onConfigChanged(config.copy(dateFormat = "EEE, MMM dd")) }
         )
-        Spacer(modifier = Modifier.height(12.dp))
-        val formatListState = rememberLazyListState()
-        LaunchedEffect(Unit) {
-            val idx = formats.indexOfFirst { it.first == config.dateFormat }
-            if (idx >= 0) formatListState.scrollToItem(idx)
-        }
-        LazyRow(
-            state = formatListState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(if (dateStyleEnabled) 1f else 0.45f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(end = 8.dp)
-        ) {
-            items(formats, key = { it.first }) { (value, preview) ->
-                val isSelected = config.dateFormat == value
-                Box(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
-                        .clickable(enabled = dateStyleEnabled) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onConfigChanged(config.copy(dateFormat = value))
-                        }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = preview,
-                        color = if (isSelected) AppColors.AccentGold else Color.White.copy(alpha = 0.84f),
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(28.dp))
-        StudioSectionHeader(
-            title = stringResource(R.string.studio_date_language),
+        Spacer(modifier = Modifier.height(10.dp))
+        StudioDropdownSelector(
+            title = stringResource(R.string.studio_date_format),
+            options = formats,
+            selectedKey = config.dateFormat,
             isEnabled = dateStyleEnabled,
-            onReset = { onConfigChanged(config.copy(dateLocale = "")) }
+            onSelect = { onConfigChanged(config.copy(dateFormat = it)) }
         )
-        Spacer(modifier = Modifier.height(12.dp))
+
+        Spacer(modifier = Modifier.height(14.dp))
         val appDefaultDateLang = stringResource(R.string.studio_date_language_app)
         val dateLanguages = remember(appDefaultDateLang) {
             listOf(
@@ -1187,38 +1212,17 @@ fun DateSettingsTabContent(
                 "ru" to "Русский"
             )
         }
-        LazyRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(if (dateStyleEnabled) 1f else 0.45f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(end = 8.dp)
-        ) {
-            items(dateLanguages, key = { it.first }) { (tag, label) ->
-                val isSelected = config.dateLocale == tag
-                Box(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
-                        .clickable(enabled = dateStyleEnabled) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onConfigChanged(config.copy(dateLocale = tag))
-                        }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) AppColors.AccentGold else Color.White.copy(alpha = 0.84f),
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+        StudioDropdownSelector(
+            title = stringResource(R.string.studio_date_language),
+            options = dateLanguages,
+            selectedKey = config.dateLocale,
+            isEnabled = dateStyleEnabled,
+            onSelect = { onConfigChanged(config.copy(dateLocale = it)) }
+        )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(18.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        Spacer(modifier = Modifier.height(16.dp))
         FontFamilyPickerSection(
             title = stringResource(R.string.studio_date_font),
             selectedFontId = config.dateFont,
@@ -1229,7 +1233,9 @@ fun DateSettingsTabContent(
             onFontSelected = { onConfigChanged(config.copy(dateFont = it)) }
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(18.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        Spacer(modifier = Modifier.height(16.dp))
         StudioSectionHeader(title = stringResource(R.string.studio_text_style), isEnabled = dateStyleEnabled)
         Spacer(modifier = Modifier.height(8.dp))
         Column(
@@ -1245,39 +1251,17 @@ fun DateSettingsTabContent(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val orientations = listOf(
-                    "horizontal" to stringResource(R.string.studio_orient_horizontal),
-                    "vertical_down" to stringResource(R.string.studio_orient_v_down),
-                    "vertical_up" to stringResource(R.string.studio_orient_v_up)
-                )
-                orientations.forEach { (key, label) ->
-                    val isSelected = config.dateOrientation == key
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(50))
-                            .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
-                            .clickable(enabled = dateStyleEnabled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onConfigChanged(config.copy(dateOrientation = key))
-                            }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (isSelected) AppColors.AccentGold else AppColors.TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
+            val orientations = listOf(
+                "horizontal" to stringResource(R.string.studio_orient_horizontal),
+                "vertical_down" to stringResource(R.string.studio_orient_v_down),
+                "vertical_up" to stringResource(R.string.studio_orient_v_up)
+            )
+            StudioSegmentedCapsule(
+                options = orientations,
+                selectedKey = config.dateOrientation,
+                isEnabled = dateStyleEnabled,
+                onSelect = { onConfigChanged(config.copy(dateOrientation = it)) }
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1440,6 +1424,7 @@ private fun fontCategoryLabel(category: FontCategory): String = when (category) 
     FontCategory.SYSTEM -> stringResource(R.string.font_cat_system)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FontFamilyPickerSection(
     title: String,
@@ -1482,6 +1467,7 @@ fun FontFamilyPickerSection(
         }
     }
 
+    var browserExpanded by rememberSaveable { mutableStateOf(false) }
     val filteredFamilies = remember(catalog, selectedCategory, favoriteIds) {
         when (selectedCategory) {
             FontCategory.ALL -> catalog
@@ -1494,16 +1480,19 @@ fun FontFamilyPickerSection(
     val selectedFamilyGroup = remember(catalog, selectedFontId) {
         catalog.firstOrNull { group -> group.variants.any { it.id == selectedFontId } }
     }
-
-    val fontListState = rememberLazyListState()
-    LaunchedEffect(selectedCategory, customFontsVersion, selectedFontId) {
-        val idx = filteredFamilies.indexOfFirst { group ->
-            group.variants.any { it.id == selectedFontId }
-        }
-        if (idx >= 0) {
-            fontListState.scrollToItem(idx)
+    val activeVariant = selectedFamilyGroup?.variants?.firstOrNull { it.id == selectedFontId }
+        ?: selectedFamilyGroup?.defaultVariant
+    val activeFontFamily = remember(selectedFontId, customFontsVersion) {
+        FontHelper.getComposeFontFamily(context, selectedFontId)
+    }
+    val activeDisplayText = remember(selectedFontId, previewText, customFontsVersion) {
+        if (previewText.contains(':') && !FontHelper.hasGlyph(context, selectedFontId, ':')) {
+            previewText.replace(":", " ").replace(Regex("\\s+"), " ").trim()
+        } else {
+            previewText
         }
     }
+    val isActiveFav = selectedFamilyGroup?.variants?.any { it.id in favoriteIds } == true
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1518,254 +1507,532 @@ fun FontFamilyPickerSection(
             modifier = Modifier.weight(1f)
         )
         if (isEnabled) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            LiquidGlassResetButton(
+                contentDescription = "Reset $title",
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onReset()
+                }
+            )
+        }
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+
+    // Compact Active Font Card
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (isEnabled) 1f else 0.5f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+            .padding(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            var activeFittedSize by remember(selectedFontId, previewFontSizeSp) {
+                mutableFloatStateOf(previewFontSizeSp.coerceAtMost(20f))
+            }
+            Box(
+                modifier = Modifier
+                    .width(64.dp)
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.38f))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                    .clickable(enabled = isEnabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        browserExpanded = !browserExpanded
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .liquidGlass(shape = RoundedCornerShape(50), surfaceAlpha = 0.16f)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            fontImportLauncher.launch(arrayOf("*/*"))
+                Text(
+                    text = activeDisplayText,
+                    color = AppColors.TextPrimary,
+                    fontSize = activeFittedSize.sp,
+                    fontFamily = activeFontFamily,
+                    maxLines = 1,
+                    softWrap = false,
+                    onTextLayout = { res ->
+                        if (res.didOverflowWidth && activeFittedSize > 10f) {
+                            activeFittedSize = (activeFittedSize - 1.5f).coerceAtLeast(10f)
                         }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    },
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = selectedFamilyGroup?.familyName ?: selectedFontId,
+                    color = AppColors.TextPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                val catName = selectedFamilyGroup?.let { fontCategoryLabel(it.category) } ?: "System"
+                val styleCount = selectedFamilyGroup?.variants?.size ?: 1
+                val metaText = if (FontHelper.isCustomFontId(selectedFontId)) {
+                    "Custom • Imported"
+                } else {
+                    "$catName • $styleCount ${if (styleCount == 1) "style" else "styles"}"
+                }
+                Text(
+                    text = metaText,
+                    color = AppColors.TextMuted,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+            if (selectedFamilyGroup != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(enabled = isEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            favoriteIds = FontHelper.toggleFavoriteFamily(
+                                context = context,
+                                family = selectedFamilyGroup,
+                                activeVariantId = activeVariant?.id ?: selectedFontId
+                            )
+                        }
+                        .padding(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Import Custom Font",
-                        tint = AppColors.AccentGold,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "Import",
-                        color = AppColors.AccentGold,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold
+                        imageVector = if (isActiveFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = "Favorite font",
+                        tint = if (isActiveFav) Color(0xFFFF4D6D) else AppColors.TextMuted,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-                LiquidGlassResetButton(
-                    contentDescription = "Reset $title",
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onReset()
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .liquidGlass(shape = RoundedCornerShape(50), isSelected = true)
+                    .clickable(enabled = isEnabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        browserExpanded = !browserExpanded
                     }
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (browserExpanded) "Done" else "Change",
+                    color = AppColors.AccentGold,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
-    }
-    Spacer(modifier = Modifier.height(10.dp))
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(end = 8.dp)
-    ) {
-        items(FontCategory.entries) { category ->
-            val isCatSelected = selectedCategory == category
-            Box(
-                modifier = Modifier
-                    .height(34.dp)
-                    .then(
-                        if (category == FontCategory.FAVORITES) Modifier.width(44.dp) else Modifier
-                    )
-                    .alpha(if (isEnabled) 1f else 0.5f)
-                    .liquidGlass(
-                        shape = RoundedCornerShape(50),
-                        isSelected = isCatSelected
-                    )
-                    .clickable(enabled = isEnabled) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        selectedCategory = category
+
+        // Inline weight/style pills
+        if (selectedFamilyGroup != null && selectedFamilyGroup.variants.size > 1) {
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.6.dp)
+            Spacer(modifier = Modifier.height(8.dp))
+            if (selectedFamilyGroup.variants.size <= 4) {
+                StudioSegmentedCapsule(
+                    options = selectedFamilyGroup.variants.map { it.id to it.label },
+                    selectedKey = selectedFontId,
+                    isEnabled = isEnabled,
+                    onSelect = onFontSelected
+                )
+            } else {
+                val styleListState = rememberLazyListState()
+                LaunchedEffect(selectedFamilyGroup.familyName) {
+                    val idx = selectedFamilyGroup.variants.indexOfFirst { it.id == selectedFontId }
+                    if (idx >= 0) styleListState.scrollToItem(idx)
+                }
+                LazyRow(
+                    state = styleListState,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(end = 4.dp)
+                ) {
+                    items(selectedFamilyGroup.variants, key = { it.id }) { variant ->
+                        val isVarSelected = selectedFontId == variant.id
+                        Box(
+                            modifier = Modifier
+                                .height(28.dp)
+                                .liquidGlass(shape = RoundedCornerShape(50), isSelected = isVarSelected)
+                                .clickable(enabled = isEnabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onFontSelected(variant.id)
+                                }
+                                .padding(horizontal = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = variant.label,
+                                color = if (isVarSelected) AppColors.AccentGold else AppColors.TextPrimary.copy(alpha = 0.85f),
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isVarSelected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
                     }
-                    .padding(horizontal = if (category == FontCategory.FAVORITES) 0.dp else 14.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                if (category == FontCategory.FAVORITES) {
-                    Icon(
-                        imageVector = if (isCatSelected || favoriteIds.isNotEmpty()) {
-                            Icons.Rounded.Favorite
-                        } else {
-                            Icons.Rounded.FavoriteBorder
-                        },
-                        contentDescription = "Favorites",
-                        tint = when {
-                            isCatSelected -> Color(0xFFFF4D6D)
-                            favoriteIds.isNotEmpty() -> Color(0xFFFF4D6D).copy(alpha = 0.88f)
-                            else -> AppColors.TextSecondary
-                        },
-                        modifier = Modifier.size(18.dp)
-                    )
-                } else {
-                    Text(
-                        text = fontCategoryLabel(category),
-                        color = if (isCatSelected) AppColors.AccentGold else AppColors.TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = if (isCatSelected) FontWeight.SemiBold else FontWeight.Medium
-                    )
                 }
             }
         }
     }
-    Spacer(modifier = Modifier.height(12.dp))
-    if (filteredFamilies.isEmpty() && selectedCategory == FontCategory.FAVORITES) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(70.dp)
-                .liquidGlass(shape = RoundedCornerShape(14.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Tap the heart on any font to save it here",
-                color = AppColors.TextSecondary,
-                fontSize = 12.sp
-            )
+
+    // Bottom Sheet 2-Column Lazy Font Browser (zero lag + remembers position + inline styles)
+    if (browserExpanded && isEnabled) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val gridState = rememberLazyGridState()
+        val catListState = rememberLazyListState()
+
+        LaunchedEffect(browserExpanded) {
+            if (browserExpanded) {
+                val selGroup = selectedFamilyGroup
+                if (selGroup != null && filteredFamilies.none { it.familyName == selGroup.familyName }) {
+                    selectedCategory = selGroup.category
+                }
+                val catIdx = FontCategory.entries.indexOf(selectedCategory)
+                if (catIdx >= 0) catListState.scrollToItem(catIdx)
+            }
         }
-    } else if (filteredFamilies.isEmpty() && selectedCategory == FontCategory.CUSTOM) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(70.dp)
-                .alpha(if (isEnabled) 1f else 0.5f)
-                .clip(RoundedCornerShape(14.dp))
-                .liquidGlass(shape = RoundedCornerShape(14.dp))
-                .clickable(enabled = isEnabled) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    fontImportLauncher.launch(arrayOf("*/*"))
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = "Import Custom Font",
-                tint = AppColors.AccentGold,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "Tap to import a .ttf or .otf font",
-                color = AppColors.AccentGold,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+        LaunchedEffect(browserExpanded, selectedCategory, filteredFamilies.size) {
+            if (browserExpanded) {
+                val selIdx = filteredFamilies.indexOfFirst { group ->
+                    group.variants.any { it.id == selectedFontId }
+                }
+                if (selIdx >= 0) {
+                    gridState.scrollToItem(selIdx)
+                }
+            }
         }
-    } else {
-        LazyRow(
-            state = fontListState,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(end = 8.dp)
+
+        ModalBottomSheet(
+            onDismissRequest = { browserExpanded = false },
+            sheetState = sheetState,
+            containerColor = Color(0xFF141416),
+            contentColor = AppColors.TextPrimary,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
         ) {
-            items(
-                filteredFamilies,
-                key = { "${it.category.name}|${it.familyName}|${it.defaultVariant.id}" }
-            ) { group ->
-                val activeVariant = group.variants.firstOrNull { it.id == selectedFontId }
-                    ?: group.variants.firstOrNull { it.id in favoriteIds }
-                    ?: group.defaultVariant
-                val isSelected = group.variants.any { it.id == selectedFontId }
-                val isFav = group.variants.any { it.id in favoriteIds }
-                val isCustom = FontHelper.isCustomFontId(activeVariant.id)
-                val fontFamily = remember(activeVariant.id, customFontsVersion) {
-                    FontHelper.getComposeFontFamily(context, activeVariant.id)
-                }
-                val displayPreviewText = remember(activeVariant.id, previewText, customFontsVersion) {
-                    if (previewText.contains(':') && !FontHelper.hasGlyph(context, activeVariant.id, ':')) {
-                        previewText.replace(":", " ").replace(Regex("\\s+"), " ").trim()
-                    } else {
-                        previewText
-                    }
-                }
-                var fittedFontSize by remember(activeVariant.id, previewFontSizeSp) {
-                    mutableFloatStateOf(previewFontSizeSp)
-                }
-                Box(
-                    modifier = Modifier
-                        .width(108.dp)
-                        .height(70.dp)
-                        .alpha(if (isEnabled) 1f else 0.5f)
-                        .liquidGlass(
-                            shape = RoundedCornerShape(14.dp),
-                            isSelected = isSelected
-                        )
-                        .clickable(enabled = isEnabled) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onFontSelected(activeVariant.id)
-                        }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = displayPreviewText,
-                        color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
-                        fontSize = fittedFontSize.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        fontFamily = fontFamily,
-                        onTextLayout = { layoutResult ->
-                            if (layoutResult.didOverflowWidth && fittedFontSize > 11f) {
-                                fittedFontSize = (fittedFontSize - 2f).coerceAtLeast(11f)
-                            }
-                        },
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(
-                                start = 8.dp,
-                                end = 8.dp,
-                                bottom = if (isCustom) 10.dp else 0.dp
-                            )
+                        text = title,
+                        color = AppColors.TextPrimary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
                     )
-                    if (isCustom) {
-                        Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
                             modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .clip(CircleShape)
-                                .clickable(enabled = isEnabled) {
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(0.8.dp, AppColors.AccentGold.copy(alpha = 0.45f), RoundedCornerShape(50))
+                                .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    pendingDeleteFont = activeVariant.id to group.familyName
+                                    fontImportLauncher.launch(arrayOf("*/*"))
                                 }
-                                .padding(5.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Remove custom font",
-                                tint = AppColors.TextMuted,
-                                modifier = Modifier.size(13.dp)
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Import Custom Font",
+                                tint = AppColors.AccentGold,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = ".ttf",
+                                color = AppColors.AccentGold,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
-                        Text(
-                            text = group.familyName,
-                            color = AppColors.TextSecondary,
-                            fontSize = 9.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(start = 6.dp, end = 6.dp, bottom = 4.dp)
-                        )
+                        TextButton(onClick = { browserExpanded = false }) {
+                            Text("Done", color = AppColors.AccentGold, fontWeight = FontWeight.Bold)
+                        }
                     }
+                }
+
+                LazyRow(
+                    state = catListState,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(FontCategory.entries) { cat ->
+                        val isCatSel = selectedCategory == cat
+                        val catCount = when (cat) {
+                            FontCategory.ALL -> catalog.size
+                            FontCategory.FAVORITES -> catalog.count { g -> g.variants.any { it.id in favoriteIds } }
+                            else -> catalog.count { it.category == cat }
+                        }
+                        val catTitle = when (cat) {
+                            FontCategory.FAVORITES -> "♥ Fav"
+                            FontCategory.CUSTOM -> "Imported"
+                            else -> fontCategoryLabel(cat)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (isCatSel) AppColors.AccentGold.copy(alpha = 0.20f)
+                                    else Color.White.copy(alpha = 0.06f)
+                                )
+                                .border(
+                                    width = if (isCatSel) 1.dp else 0.7.dp,
+                                    color = if (isCatSel) AppColors.AccentGold else Color.White.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(50)
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedCategory = cat
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = catTitle,
+                                color = if (isCatSel) AppColors.AccentGold else AppColors.TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (isCatSel) FontWeight.Bold else FontWeight.Medium
+                            )
+                            Text(
+                                text = "$catCount",
+                                color = if (isCatSel) AppColors.AccentGold.copy(alpha = 0.8f) else AppColors.TextMuted,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                // Inline Styles bar inside the sheet for multi-style fonts (no need to close & go back!)
+                if (selectedFamilyGroup != null && selectedFamilyGroup.variants.size > 1) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(0.7.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "${selectedFamilyGroup.familyName} • ${selectedFamilyGroup.variants.size} styles",
+                            color = AppColors.AccentGold,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val sheetStyleListState = rememberLazyListState()
+                        LaunchedEffect(selectedFamilyGroup.familyName) {
+                            val idx = selectedFamilyGroup.variants.indexOfFirst { it.id == selectedFontId }
+                            if (idx >= 0) sheetStyleListState.scrollToItem(idx)
+                        }
+                        LazyRow(
+                            state = sheetStyleListState,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(selectedFamilyGroup.variants, key = { it.id }) { variant ->
+                                val isVarSel = variant.id == selectedFontId
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            if (isVarSel) AppColors.AccentGold.copy(alpha = 0.22f)
+                                            else Color.White.copy(alpha = 0.06f)
+                                        )
+                                        .border(
+                                            width = if (isVarSel) 1.dp else 0.7.dp,
+                                            color = if (isVarSel) AppColors.AccentGold else Color.White.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(50)
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onFontSelected(variant.id)
+                                        }
+                                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = variant.label,
+                                        color = if (isVarSel) AppColors.AccentGold else AppColors.TextPrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isVarSel) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (filteredFamilies.isEmpty()) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .clip(CircleShape)
-                            .clickable(enabled = isEnabled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                favoriteIds = FontHelper.toggleFavoriteFamily(
-                                    context = context,
-                                    family = group,
-                                    activeVariantId = activeVariant.id
-                                )
-                            }
-                            .padding(5.dp),
+                            .fillMaxWidth()
+                            .height(120.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = if (isFav) "Remove from favorites" else "Add to favorites",
-                            tint = if (isFav) Color(0xFFFF4D6D) else AppColors.TextMuted,
-                            modifier = Modifier.size(14.dp)
+                        Text(
+                            text = when {
+                                selectedCategory == FontCategory.FAVORITES -> "Tap the heart on any font to save it here"
+                                selectedCategory == FontCategory.CUSTOM -> "Tap +.ttf above to import a custom font"
+                                else -> "No fonts in this category"
+                            },
+                            color = AppColors.TextSecondary,
+                            fontSize = 12.5.sp
                         )
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        gridItems(
+                            filteredFamilies,
+                            key = { "${it.category.name}|${it.familyName}|${it.defaultVariant.id}" }
+                        ) { group ->
+                            val itemVariant = group.variants.firstOrNull { it.id == selectedFontId }
+                                ?: group.variants.firstOrNull { it.id in favoriteIds }
+                                ?: group.defaultVariant
+                            val isSelected = group.variants.any { it.id == selectedFontId }
+                            val isFav = group.variants.any { it.id in favoriteIds }
+                            val isCustom = FontHelper.isCustomFontId(itemVariant.id)
+                            val itemFontFamily = remember(itemVariant.id, customFontsVersion) {
+                                FontHelper.getComposeFontFamily(context, itemVariant.id)
+                            }
+                            val itemPreview = remember(itemVariant.id, previewText, customFontsVersion) {
+                                if (previewText.contains(':') && !FontHelper.hasGlyph(context, itemVariant.id, ':')) {
+                                    previewText.replace(":", " ").replace(Regex("\\s+"), " ").trim()
+                                } else {
+                                    previewText
+                                }
+                            }
+                            var fittedSize by remember(itemVariant.id, previewFontSizeSp) {
+                                mutableFloatStateOf(previewFontSizeSp)
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isSelected) AppColors.AccentGold.copy(alpha = 0.16f)
+                                        else Color.White.copy(alpha = 0.06f)
+                                    )
+                                    .border(
+                                        width = if (isSelected) 1.1.dp else 0.7.dp,
+                                        color = if (isSelected) AppColors.AccentGold.copy(alpha = 0.75f)
+                                        else Color.White.copy(alpha = 0.12f),
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onFontSelected(itemVariant.id)
+                                        if (group.variants.size <= 1) {
+                                            browserExpanded = false
+                                        }
+                                    }
+                                    .padding(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = fontCategoryLabel(group.category),
+                                            color = AppColors.TextMuted,
+                                            fontSize = 9.5.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (isCustom) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Remove custom font",
+                                                tint = AppColors.TextMuted,
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clickable {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        pendingDeleteFont = itemVariant.id to group.familyName
+                                                    }
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                        }
+                                        Icon(
+                                            imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                            contentDescription = "Favorite",
+                                            tint = if (isFav) Color(0xFFFF4D6D) else AppColors.TextMuted,
+                                            modifier = Modifier
+                                                .size(15.dp)
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    favoriteIds = FontHelper.toggleFavoriteFamily(
+                                                        context = context,
+                                                        family = group,
+                                                        activeVariantId = itemVariant.id
+                                                    )
+                                                }
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(38.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = itemPreview,
+                                        color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
+                                        fontSize = fittedSize.sp,
+                                        fontFamily = itemFontFamily,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        onTextLayout = { res ->
+                                            if (res.didOverflowWidth && fittedSize > 11f) {
+                                                fittedSize = (fittedSize - 2f).coerceAtLeast(11f)
+                                            }
+                                        }
+                                    )
+                                }
+                                Text(
+                                    text = "${group.variants.size} ${if (group.variants.size == 1) "style" else "styles"}",
+                                    color = AppColors.TextMuted,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1809,49 +2076,321 @@ fun FontFamilyPickerSection(
             }
         )
     }
+}
 
-    if (selectedFamilyGroup != null && selectedFamilyGroup.variants.size > 1) {
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = "${selectedFamilyGroup.familyName} Styles",
-            color = AppColors.TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        val styleListState = rememberLazyListState()
-        LaunchedEffect(selectedFamilyGroup.familyName) {
-            val idx = selectedFamilyGroup.variants.indexOfFirst { it.id == selectedFontId }
-            if (idx >= 0) styleListState.scrollToItem(idx)
-        }
-        LazyRow(
-            state = styleListState,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(end = 8.dp)
+/**
+ * Collapsible section card with a 1-line helper subtitle and status badge
+ * to keep Studio tabs clean while preserving all advanced controls.
+ */
+@Composable
+fun StudioExpandableSection(
+    title: String,
+    subtitle: String,
+    badgeText: String? = null,
+    isActive: Boolean = false,
+    initiallyExpanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+    val chevronAngle by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(220),
+        label = "expandChevron"
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.045f))
+            .border(0.8.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            items(selectedFamilyGroup.variants, key = { it.id }) { variant ->
-                val isVarSelected = selectedFontId == variant.id
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = AppColors.TextPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = AppColors.TextMuted,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp
+                )
+            }
+            if (!badgeText.isNullOrBlank()) {
+                Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .height(32.dp)
-                        .alpha(if (isEnabled) 1f else 0.5f)
-                        .liquidGlass(
-                            shape = RoundedCornerShape(50),
-                            isSelected = isVarSelected
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (isActive) AppColors.AccentGold.copy(alpha = 0.18f)
+                            else Color.White.copy(alpha = 0.08f)
                         )
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        color = if (isActive) AppColors.AccentGold else AppColors.TextSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = AppColors.TextSecondary,
+                modifier = Modifier
+                    .size(20.dp)
+                    .rotate(chevronAngle)
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(animationSpec = tween(220)),
+            exit = shrinkVertically(animationSpec = tween(200))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+/**
+ * Unified Segmented Glass Capsule (#2) for 3-5 short options with a sliding active highlight.
+ */
+@Composable
+fun <T> StudioSegmentedCapsule(
+    options: List<Pair<T, String>>,
+    selectedKey: T,
+    isEnabled: Boolean,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (options.isEmpty()) return
+    val haptic = LocalHapticFeedback.current
+    val selectedIndex = options.indexOfFirst { it.first == selectedKey }.coerceAtLeast(0)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .alpha(if (isEnabled) 1f else 0.45f)
+            .liquidGlass(shape = RoundedCornerShape(50), surfaceAlpha = 0.14f, blurRadiusDp = 12f)
+            .clip(RoundedCornerShape(50))
+            .padding(3.dp)
+    ) {
+        val segWidth = maxWidth / options.size
+        val indicatorOffset by animateDpAsState(
+            targetValue = segWidth * selectedIndex,
+            animationSpec = tween(durationMillis = 220),
+            label = "segmentedCapsuleIndicator"
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorOffset)
+                .width(segWidth)
+                .fillMaxSize()
+                .liquidGlass(shape = RoundedCornerShape(50), isSelected = true)
+        )
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            options.forEach { (key, label) ->
+                val isSelected = key == selectedKey
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(50))
                         .clickable(enabled = isEnabled) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onFontSelected(variant.id)
-                        }
-                        .padding(horizontal = 13.dp),
+                            onSelect(key)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = variant.label,
-                        color = if (isVarSelected) AppColors.AccentGold else AppColors.TextPrimary.copy(alpha = 0.85f),
-                        fontSize = 12.sp,
-                        fontWeight = if (isVarSelected) FontWeight.SemiBold else FontWeight.Normal
+                        text = label,
+                        color = if (isSelected) AppColors.AccentGold else AppColors.TextSecondary,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * OriginOS-style compact Liquid Glass dropdown selector (#1) for 6+ options.
+ */
+@Composable
+fun <T> StudioDropdownSelector(
+    title: String,
+    options: List<Pair<T, String>>,
+    selectedKey: T,
+    isEnabled: Boolean,
+    onSelect: (T) -> Unit,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val selectedLabel = options.firstOrNull { it.first == selectedKey }?.second
+        ?: options.firstOrNull()?.second.orEmpty()
+    val chevronAngle by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(200),
+        label = "dropdownChevron"
+    )
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (isEnabled) 1f else 0.45f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.05f))
+                .border(0.8.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                .clickable(enabled = isEnabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    expanded = !expanded
+                }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = AppColors.TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = AppColors.TextMuted,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .liquidGlass(shape = RoundedCornerShape(50), isSelected = true)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = selectedLabel,
+                    color = AppColors.AccentGold,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = AppColors.AccentGold,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .rotate(chevronAngle)
+                )
+            }
+        }
+
+        if (expanded && isEnabled) {
+            val density = LocalDensity.current
+            val yOffsetPx = with(density) { 6.dp.roundToPx() }
+            Popup(
+                alignment = Alignment.BottomEnd,
+                offset = IntOffset(0, yOffsetPx),
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(min = 185.dp, max = 240.dp)
+                        .heightIn(max = 220.dp)
+                        .shadow(16.dp, RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFF1F2331).copy(alpha = 0.98f),
+                                    Color(0xFF141722).copy(alpha = 0.99f),
+                                    Color(0xFF0C0E15)
+                                )
+                            )
+                        )
+                        .border(0.9.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(6.dp)
+                ) {
+                    options.forEachIndexed { index, (key, label) ->
+                        val isSelected = key == selectedKey
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(
+                                    if (isSelected) AppColors.AccentGold.copy(alpha = 0.18f)
+                                    else Color.Transparent
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    expanded = false
+                                    onSelect(key)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = AppColors.AccentGold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        if (index < options.lastIndex) {
+                            HorizontalDivider(
+                                color = Color.White.copy(alpha = 0.08f),
+                                thickness = 0.6.dp,
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
