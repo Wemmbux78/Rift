@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Check
@@ -463,6 +464,18 @@ fun SettingsScreen(
                                 checked = settings.liquidGlassLens && supportsLens,
                                 enabled = supportsLens,
                                 onCheckedChange = { updateSettings(settings.copy(liquidGlassLens = it)) }
+                            )
+                            SettingsDivider()
+                            SettingsSwitchRow(
+                                icon = Icons.Rounded.CollectionsBookmark,
+                                title = stringResource(R.string.settings_coverflow_title),
+                                subtitle = if (settings.collectionCoverflowEnabled) {
+                                    stringResource(R.string.settings_coverflow_on)
+                                } else {
+                                    stringResource(R.string.settings_coverflow_off)
+                                },
+                                checked = settings.collectionCoverflowEnabled,
+                                onCheckedChange = { updateSettings(settings.copy(collectionCoverflowEnabled = it)) }
                             )
                         }
 

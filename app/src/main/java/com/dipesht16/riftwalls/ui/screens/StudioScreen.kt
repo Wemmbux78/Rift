@@ -125,21 +125,25 @@ import com.dipesht16.riftwalls.ui.components.DateSettingsTabContent
 import com.dipesht16.riftwalls.ui.components.DualLockClockTipEffect
 import com.dipesht16.riftwalls.ui.components.WallpaperApplier
 import com.dipesht16.riftwalls.ui.components.WallpaperApplyTarget
+import com.dipesht16.riftwalls.ui.components.CustomTextTabContent
 import com.dipesht16.riftwalls.ui.components.DateTabContent
+import com.dipesht16.riftwalls.ui.components.DepthSliderPairRow
 import com.dipesht16.riftwalls.ui.components.DepthSliderRow
 import com.dipesht16.riftwalls.ui.components.FontFamilyPickerSection
-import com.dipesht16.riftwalls.ui.components.ImageColorPickerDialog
-import com.dipesht16.riftwalls.ui.components.PickFromImageButton
 import com.dipesht16.riftwalls.ui.components.LiquidGlassAlertDialog
 import com.dipesht16.riftwalls.ui.components.LiquidGlassIconButton
 import com.dipesht16.riftwalls.ui.components.LiquidGlassPillBar
 import com.dipesht16.riftwalls.ui.components.LocalAppBackdrop
 import com.dipesht16.riftwalls.ui.components.LocalLiquidGlassEnabled
 import com.dipesht16.riftwalls.ui.components.LocalLiquidGlassOpticalLens
+import com.dipesht16.riftwalls.ui.components.LocalStudioWallpaperPath
 import com.dipesht16.riftwalls.ui.components.StudioSectionHeader
 import com.dipesht16.riftwalls.ui.components.StickersTabContent
 import com.dipesht16.riftwalls.ui.components.StudioColorPickerRow
+import com.dipesht16.riftwalls.ui.components.StudioDropdownSelector
+import com.dipesht16.riftwalls.ui.components.StudioExpandableSection
 import com.dipesht16.riftwalls.ui.components.StudioGradientControls
+import com.dipesht16.riftwalls.ui.components.StudioSegmentedCapsule
 import com.dipesht16.riftwalls.ui.components.StudioToggleRow
 import com.dipesht16.riftwalls.ui.components.UnlockControlsHint
 import com.dipesht16.riftwalls.ui.components.WallpaperPreview
@@ -234,18 +238,12 @@ fun StudioScreen(
         tabScrollState.animateScrollTo(targetScroll)
     }
 
-    val tabBasics = stringResource(R.string.tab_basics)
-    val tabTypography = stringResource(R.string.tab_typography)
-    val tabEffects = stringResource(R.string.tab_effects)
-    val tabTransform = stringResource(R.string.tab_transform)
-    val tabDate = stringResource(R.string.tab_date)
+    val tabStickers = stringResource(R.string.tab_stickers)
+    val tabs = remember(tabStickers) {
+        listOf("Layout", "Clock", "Depth & Motion", "Date", tabStickers, "Home Clock")
+    }
     val homeProgress = remember { androidx.compose.animation.core.Animatable(1f) }
     var homeRefresh by remember { mutableIntStateOf(0) }
-    val tabDateStyle = stringResource(R.string.tab_date_style)
-    val tabStickers = stringResource(R.string.tab_stickers)
-    val tabs = remember(tabBasics, tabTypography, tabEffects, tabTransform, tabDate, tabDateStyle, tabStickers) {
-        listOf(tabBasics, tabTypography, tabEffects, tabTransform, tabDate, tabDateStyle, tabStickers, "Home Clock")
-    }
 
     val currentWallpaperData by androidx.compose.runtime.rememberUpdatedState(wallpaperData)
     val currentWallpaperConfig by androidx.compose.runtime.rememberUpdatedState(wallpaperConfig)
@@ -423,18 +421,38 @@ fun StudioScreen(
     var wakeReplayToken by remember { mutableIntStateOf(0) }
     var chargeReplayToken by remember { mutableIntStateOf(0) }
     var customTextReplayToken by remember { mutableIntStateOf(0) }
+    var previewChargeTier by remember { mutableStateOf(ChargingEffectRenderer.TIER_DEFAULT) }
+    var editingHomeFraming by rememberSaveable { mutableStateOf(false) }
+    var previewTonePreset by remember { mutableStateOf("auto") }
     LaunchedEffect(selectedTabIndex) {
-        if (selectedTabIndex == 7) {
+        if (selectedTabIndex == 5) {
             wakeReplayToken = 0
             chargeReplayToken = 0
             customTextReplayToken = 0
         }
     }
-    var previewChargeTier by remember { mutableStateOf(ChargingEffectRenderer.TIER_DEFAULT) }
-    var editingHomeFraming by rememberSaveable { mutableStateOf(false) }
-    var previewTonePreset by remember { mutableStateOf("auto") }
 
     fun handleBack() {
+        if (savedProjectId != null && hasUnsavedChanges && !isLoading && !isSaving) {
+            val prev = savedProjectRecord
+            if (prev != null) {
+                val updated = prev.copy(
+                    modifiedAtMillis = System.currentTimeMillis(),
+                    originalImagePath = wallpaperData.originalImagePath,
+                    foregroundImagePath = wallpaperData.foregroundImagePath,
+                    configJson = WallpaperProject.encodeConfig(wallpaperConfig)
+                )
+                scope.launch {
+                    try {
+                        repo.saveProject(updated)
+                        onProjectSaved()
+                    } catch (_: Exception) {
+                    }
+                    onBack()
+                }
+                return
+            }
+        }
         if (hasUnsavedChanges && !isLoading && !isSaving) {
             showDiscardDialog = true
         } else {
@@ -491,6 +509,27 @@ fun StudioScreen(
         }
     }
 
+    LaunchedEffect(savedProjectId, wallpaperData, wallpaperConfig, hasUnsavedChanges, isLoading, isSaving) {
+        val prev = savedProjectRecord
+        if (savedProjectId != null && prev != null && hasUnsavedChanges && hasImage && !isLoading && !isSaving) {
+            kotlinx.coroutines.delay(1200L)
+            try {
+                val updated = prev.copy(
+                    modifiedAtMillis = System.currentTimeMillis(),
+                    originalImagePath = wallpaperData.originalImagePath,
+                    foregroundImagePath = wallpaperData.foregroundImagePath,
+                    configJson = WallpaperProject.encodeConfig(wallpaperConfig)
+                )
+                repo.saveProject(updated)
+                savedProjectRecord = updated
+                initialData = wallpaperData
+                initialConfig = wallpaperConfig
+                onProjectSaved()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun unsaveProject() {
         val idToDelete = savedProjectId ?: return
         if (isLoading || isSaving) return
@@ -536,7 +575,8 @@ fun StudioScreen(
     CompositionLocalProvider(
         LocalAppBackdrop provides backdrop,
         LocalLiquidGlassEnabled provides !appSettings.reduceDynamicBlur,
-        LocalLiquidGlassOpticalLens provides appSettings.liquidGlassLens
+        LocalLiquidGlassOpticalLens provides appSettings.liquidGlassLens,
+        LocalStudioWallpaperPath provides wallpaperData.originalImagePath
     ) {
     Scaffold(
         containerColor = AppColors.PrimaryBg,
@@ -729,10 +769,9 @@ fun StudioScreen(
                     val latestEditHome by androidx.compose.runtime.rememberUpdatedState(
                         editingHomeFraming && wallpaperConfig.separateHomeFraming
                     )
-                    if (selectedTabIndex == 7) {
+                    if (selectedTabIndex == 5) {
                         HomeMorphPreview(wallpaperData, wallpaperConfig, homeProgress.value, homeRefresh)
-                    } else {
-                    WallpaperPreview(
+                    } else WallpaperPreview(
                         data = wallpaperData,
                         config = wallpaperConfig,
                         showFrame = true,
@@ -789,7 +828,6 @@ fun StudioScreen(
                             }
                         } else Modifier
                     )
-                    }
 
                     if (hasImage && !isLoading) {
                         // Direct canvas actions on the preview frame (Change Photo, Crop, Refine Mask, Fullscreen)
@@ -1066,79 +1104,77 @@ fun StudioScreen(
                             )
                             .clip(innerShape)
                     ) {
-                        // Inner scrolling chips use lightweight sheen glass instead of 40+ nested live GPU blurs
+                        // Inner scrolling controls use lightweight glass sheen to stay locked at 120Hz
                         CompositionLocalProvider(LocalAppBackdrop provides null) {
-                        when (selectedTabIndex) {
-                            0 -> BasicsTabContent(
-                                config = wallpaperConfig,
-                                isEnabled = hasImage,
-                                isLoading = isLoading,
-                                hasSubjectCutout = hasSubjectCutout,
-                                editingHomeFraming = editingHomeFraming,
-                                onEditingHomeFramingChange = { editingHomeFraming = it },
-                                onPickOriginalPhoto = {
-                                    launchGalleryImagePicker(photoPickerLauncher)
-                                },
-                                onPickSubjectPng = {
-                                    launchGalleryImagePicker(subjectPngLauncher)
-                                },
-                                onClearSubjectPng = { clearSubjectCutout() },
-                                onRunAutoCutout = { runAutoCutoutNow() },
-                                onConfigChanged = onConfigChanged
-                            )
-                            1 -> TypographyTabContent(wallpaperConfig, hasImage, wallpaperData.originalImagePath, onConfigChanged)
-                            2 -> EffectsTabContent(
-                                config = wallpaperConfig,
-                                isEnabled = hasImage,
-                                onConfigChanged = onConfigChanged,
-                                onReplayWake = { wakeReplayToken++ },
-                                onReplayCharge = { tier ->
-                                    previewChargeTier = tier
-                                    chargeReplayToken++
-                                },
-                                previewTonePreset = previewTonePreset,
-                                onPreviewTonePresetChanged = { previewTonePreset = it }
-                            )
-                            3 -> TransformTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                            4 -> DateTabContent(
-                                config = wallpaperConfig,
-                                isEnabled = hasImage,
-                                onConfigChanged = onConfigChanged,
-                                onReplayCustomText = { customTextReplayToken++ }
-                            )
-                            5 -> DateSettingsTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                            7 -> HomeClockTabContent(
-                                config = wallpaperConfig,
-                                isEnabled = hasImage,
-                                onConfigChanged = onConfigChanged,
-                                onShow = { p -> scope.launch { homeProgress.snapTo(p) } },
-                                onPlay = {
-                                    scope.launch {
-                                        homeProgress.snapTo(0f)
-                                        homeProgress.animateTo(
-                                            1f,
-                                            androidx.compose.animation.core.tween(
-                                                wallpaperConfig.morphDurationMs,
-                                                easing = androidx.compose.animation.core.LinearEasing
-                                            )
-                                        )
+                            when (selectedTabIndex) {
+                                0 -> BasicsTabContent(
+                                    config = wallpaperConfig,
+                                    isEnabled = hasImage,
+                                    isLoading = isLoading,
+                                    hasSubjectCutout = hasSubjectCutout,
+                                    editingHomeFraming = editingHomeFraming,
+                                    onEditingHomeFramingChange = { editingHomeFraming = it },
+                                    onPickOriginalPhoto = {
+                                        launchGalleryImagePicker(photoPickerLauncher)
+                                    },
+                                    onPickSubjectPng = {
+                                        launchGalleryImagePicker(subjectPngLauncher)
+                                    },
+                                    onClearSubjectPng = { clearSubjectCutout() },
+                                    onRunAutoCutout = { runAutoCutoutNow() },
+                                    onConfigChanged = onConfigChanged
+                                )
+                                1 -> TypographyTabContent(wallpaperConfig, hasImage, wallpaperData.originalImagePath, onConfigChanged)
+                                2 -> EffectsTabContent(
+                                    config = wallpaperConfig,
+                                    isEnabled = hasImage,
+                                    onConfigChanged = onConfigChanged,
+                                    onReplayWake = { wakeReplayToken++ },
+                                    onReplayCharge = { tier ->
+                                        previewChargeTier = tier
+                                        chargeReplayToken++
+                                    },
+                                    previewTonePreset = previewTonePreset,
+                                    onPreviewTonePresetChanged = { previewTonePreset = it }
+                                )
+                                3 -> DateAndStyleTabContent(
+                                    config = wallpaperConfig,
+                                    isEnabled = hasImage,
+                                    onConfigChanged = onConfigChanged,
+                                    onReplayCustomText = { customTextReplayToken++ }
+                                )
+                                4 -> StickersTabContent(
+                                    config = wallpaperConfig,
+                                    isEnabled = hasImage,
+                                    onConfigChanged = onConfigChanged,
+                                    onShowMessage = { msg ->
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
                                     }
-                                },
-                                onMessage = { msg ->
-                                    homeRefresh++
-                                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                                },
-                                lockImagePath = wallpaperData.originalImagePath
-                            )
-                            6 -> StickersTabContent(
-                                config = wallpaperConfig,
-                                isEnabled = hasImage,
-                                onConfigChanged = onConfigChanged,
-                                onShowMessage = { msg ->
-                                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                                }
-                            )
-                        }
+                                )
+                                5 -> HomeClockTabContent(
+                                    config = wallpaperConfig,
+                                    isEnabled = hasImage,
+                                    onConfigChanged = onConfigChanged,
+                                    onShow = { p -> scope.launch { homeProgress.snapTo(p) } },
+                                    onPlay = {
+                                        scope.launch {
+                                            homeProgress.snapTo(0f)
+                                            homeProgress.animateTo(
+                                                1f,
+                                                androidx.compose.animation.core.tween(
+                                                    wallpaperConfig.morphDurationMs,
+                                                    easing = androidx.compose.animation.core.LinearEasing
+                                                )
+                                            )
+                                        }
+                                    },
+                                    onMessage = { msg ->
+                                        homeRefresh++
+                                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    },
+                                    lockImagePath = wallpaperData.originalImagePath
+                                )
+                            }
                         }
                     }
                 }
@@ -1424,234 +1460,6 @@ private fun BasicsTabContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text(
-            text = "Lock Screen Layers",
-            color = AppColors.TextPrimary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        StudioToggleRow(
-            label = "Custom Subject PNG",
-            subtitle = if (config.customCutoutEnabled) {
-                "Auto cutout OFF · Use your own transparent PNG"
-            } else {
-                "Auto cutout ON · App isolates subject automatically"
-            },
-            checked = config.customCutoutEnabled,
-            isEnabled = !isLoading,
-            onCheckedChange = { enabled ->
-                onConfigChanged(config.copy(customCutoutEnabled = enabled))
-            }
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        if (config.customCutoutEnabled) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = isEnabled)
-                        .clickable(enabled = !isLoading) { onPickOriginalPhoto() }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = if (isEnabled) Icons.Rounded.Check else Icons.Rounded.PhotoLibrary,
-                        contentDescription = null,
-                        tint = if (isEnabled) AppColors.AccentGold else AppColors.TextPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isEnabled) "Original Photo" else "Pick Original",
-                        color = if (isEnabled) AppColors.AccentGold else AppColors.TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = hasSubjectCutout)
-                        .clickable(enabled = !isLoading) { onPickSubjectPng() }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = if (hasSubjectCutout) Icons.Rounded.Check else Icons.Rounded.Layers,
-                        contentDescription = null,
-                        tint = if (hasSubjectCutout) AppColors.AccentGold else AppColors.TextPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (hasSubjectCutout) "Subject PNG" else "Add Subject PNG",
-                        color = if (hasSubjectCutout) AppColors.AccentGold else AppColors.TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-            }
-            if (hasSubjectCutout || isEnabled) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (hasSubjectCutout) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .liquidGlass(shape = RoundedCornerShape(12.dp), surfaceAlpha = 0.12f)
-                                .clickable(enabled = !isLoading) { onClearSubjectPng() }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = null,
-                                tint = Color(0xFFFF6B6B),
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "Remove PNG",
-                                color = Color(0xFFFF6B6B),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-                    if (isEnabled) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .liquidGlass(shape = RoundedCornerShape(12.dp), surfaceAlpha = 0.12f)
-                                .clickable(enabled = !isLoading) { onRunAutoCutout() }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = AppColors.TextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "Auto Cutout",
-                                color = AppColors.TextSecondary,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Export your transparent PNG at the same canvas size as the original photo for pixel-exact alignment. The clock automatically sits behind the PNG.",
-                color = AppColors.TextMuted,
-                fontSize = 11.sp
-            )
-        } else if (isEnabled && !hasSubjectCutout) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .liquidGlass(shape = RoundedCornerShape(14.dp), surfaceAlpha = 0.16f)
-                    .clickable(enabled = !isLoading) { onRunAutoCutout() }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = AppColors.AccentGold,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Run Auto Cutout on Current Photo",
-                    color = AppColors.AccentGold,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = stringResource(R.string.studio_transform_presets),
-            color = if (isEnabled) Color.White else Color.Gray,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val presets = listOf(
-                Triple(stringResource(R.string.studio_preset_normal), 0f to 1.0f, 0f to 0f),
-                Triple(stringResource(R.string.studio_preset_slanted), 0f to 1.0f, -0.22f to 0f),
-                Triple(stringResource(R.string.studio_preset_tilt), -8f to 1.05f, 0.14f to -0.08f),
-                Triple(stringResource(R.string.studio_preset_tall), 0f to 1.35f, 0f to 0f)
-            )
-            presets.forEach { (label, rotStretch, skews) ->
-                val isSelected = kotlin.math.abs(config.rotation - rotStretch.first) < 0.5f &&
-                    kotlin.math.abs(config.stretch - rotStretch.second) < 0.02f &&
-                    kotlin.math.abs(config.horizontalSkew - skews.first) < 0.02f &&
-                    kotlin.math.abs(config.verticalSkew - skews.second) < 0.02f &&
-                    kotlin.math.abs(config.bottomSkewH) < 0.02f &&
-                    kotlin.math.abs(config.leftSkew) < 0.02f
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
-                        .clickable(enabled = isEnabled) {
-                            onConfigChanged(
-                                config.copy(
-                                    rotation = rotStretch.first,
-                                    stretch = rotStretch.second,
-                                    horizontalSkew = skews.first,
-                                    verticalSkew = skews.second,
-                                    bottomSkewH = 0f,
-                                    leftSkew = 0f
-                                )
-                            )
-                        }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) AppColors.AccentGold else AppColors.TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(18.dp))
         DepthSliderRow(
             label = stringResource(R.string.studio_font_size),
             valueText = "${(config.fontSize * 100f).roundToInt()}%",
@@ -1662,29 +1470,26 @@ private fun BasicsTabContent(
             onValueChange = { onConfigChanged(config.copy(fontSize = it)) },
             onReset = { onConfigChanged(config.copy(fontSize = 0.24f)) }
         )
-        Spacer(modifier = Modifier.height(20.dp))
-        DepthSliderRow(
-            label = stringResource(R.string.studio_horiz_pos),
-            valueText = "${(config.horizontalPos * 100f).roundToInt()}%",
-            value = config.horizontalPos,
-            min = 0f,
-            max = 2.0f,
-            isEnabled = isEnabled,
-            onValueChange = { onConfigChanged(config.copy(horizontalPos = it)) },
-            onReset = { onConfigChanged(config.copy(horizontalPos = 0.48f)) }
+        Spacer(modifier = Modifier.height(12.dp))
+        DepthSliderPairRow(
+            leftLabel = "Pos X",
+            leftValueText = "${(config.horizontalPos * 100f).roundToInt()}%",
+            leftValue = config.horizontalPos,
+            leftMin = 0f,
+            leftMax = 2.0f,
+            leftEnabled = isEnabled,
+            onLeftChange = { onConfigChanged(config.copy(horizontalPos = it)) },
+            onLeftReset = { onConfigChanged(config.copy(horizontalPos = 0.48f)) },
+            rightLabel = "Pos Y",
+            rightValueText = "${(config.verticalPos * 100f).roundToInt()}%",
+            rightValue = config.verticalPos,
+            rightMin = 0f,
+            rightMax = 2.0f,
+            rightEnabled = isEnabled,
+            onRightChange = { onConfigChanged(config.copy(verticalPos = it)) },
+            onRightReset = { onConfigChanged(config.copy(verticalPos = 0.24f)) }
         )
-        Spacer(modifier = Modifier.height(20.dp))
-        DepthSliderRow(
-            label = stringResource(R.string.studio_vert_pos),
-            valueText = "${(config.verticalPos * 100f).roundToInt()}%",
-            value = config.verticalPos,
-            min = 0f,
-            max = 2.0f,
-            isEnabled = isEnabled,
-            onValueChange = { onConfigChanged(config.copy(verticalPos = it)) },
-            onReset = { onConfigChanged(config.copy(verticalPos = 0.24f)) }
-        )
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         StudioToggleRow(
             label = stringResource(R.string.studio_24h_format),
             subtitle = if (config.is24HourFormat) stringResource(R.string.studio_showing_24h) else stringResource(R.string.studio_showing_12h),
@@ -1693,7 +1498,9 @@ private fun BasicsTabContent(
             onCheckedChange = { onConfigChanged(config.copy(is24HourFormat = it)) }
         )
 
-        Spacer(modifier = Modifier.height(22.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = stringResource(R.string.studio_photo_framing),
             color = if (isEnabled) Color.White else Color.Gray,
@@ -1706,65 +1513,6 @@ private fun BasicsTabContent(
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
         )
-        StudioToggleRow(
-            label = "Separate Home Framing",
-            subtitle = "Use a different zoom & pan on Home Screen after unlock",
-            checked = config.separateHomeFraming,
-            isEnabled = isEnabled,
-            onCheckedChange = { enabled ->
-                if (enabled) {
-                    val isHomeDefault = config.homePhotoScale == 1.0f &&
-                        config.homePhotoOffsetX == 0f &&
-                        config.homePhotoOffsetY == 0f
-                    onConfigChanged(
-                        config.copy(
-                            separateHomeFraming = true,
-                            homePhotoScale = if (isHomeDefault) config.photoScale else config.homePhotoScale,
-                            homePhotoOffsetX = if (isHomeDefault) config.photoOffsetX else config.homePhotoOffsetX,
-                            homePhotoOffsetY = if (isHomeDefault) config.photoOffsetY else config.homePhotoOffsetY
-                        )
-                    )
-                    onEditingHomeFramingChange(true)
-                } else {
-                    onConfigChanged(config.copy(separateHomeFraming = false))
-                    onEditingHomeFramingChange(false)
-                }
-            }
-        )
-        if (config.separateHomeFraming) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    false to "Lock Framing",
-                    true to "Home Framing"
-                ).forEach { (isHomeTab, tabLabel) ->
-                    val selected = editingHomeFraming == isHomeTab
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
-                            .clickable(enabled = isEnabled) { onEditingHomeFramingChange(isHomeTab) }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = tabLabel,
-                            color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        } else {
-            Spacer(modifier = Modifier.height(6.dp))
-        }
-
         val editHome = config.separateHomeFraming && editingHomeFraming
         val activeScale = if (editHome) config.homePhotoScale else config.photoScale
         val activeOffX = if (editHome) config.homePhotoOffsetX else config.photoOffsetX
@@ -1799,36 +1547,393 @@ private fun BasicsTabContent(
                 )
             }
         )
-        Spacer(modifier = Modifier.height(14.dp))
-        DepthSliderRow(
-            label = stringResource(R.string.studio_photo_pan_x),
-            valueText = "${(activeOffX * 100f).roundToInt()}%",
-            value = activeOffX,
-            min = -2.0f,
-            max = 2.0f,
-            isEnabled = isEnabled && activeScale > 1.01f,
-            onValueChange = { v ->
+        Spacer(modifier = Modifier.height(10.dp))
+        DepthSliderPairRow(
+            leftLabel = "Pan X",
+            leftValueText = "${(activeOffX * 100f).roundToInt()}%",
+            leftValue = activeOffX,
+            leftMin = -2.0f,
+            leftMax = 2.0f,
+            leftEnabled = isEnabled && activeScale > 1.01f,
+            onLeftChange = { v ->
                 onConfigChanged(if (editHome) config.copy(homePhotoOffsetX = v) else config.copy(photoOffsetX = v))
             },
-            onReset = {
+            onLeftReset = {
                 onConfigChanged(if (editHome) config.copy(homePhotoOffsetX = 0f) else config.copy(photoOffsetX = 0f))
-            }
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        DepthSliderRow(
-            label = stringResource(R.string.studio_photo_pan_y),
-            valueText = "${(activeOffY * 100f).roundToInt()}%",
-            value = activeOffY,
-            min = -2.0f,
-            max = 2.0f,
-            isEnabled = isEnabled && activeScale > 1.01f,
-            onValueChange = { v ->
+            },
+            rightLabel = "Pan Y",
+            rightValueText = "${(activeOffY * 100f).roundToInt()}%",
+            rightValue = activeOffY,
+            rightMin = -2.0f,
+            rightMax = 2.0f,
+            rightEnabled = isEnabled && activeScale > 1.01f,
+            onRightChange = { v ->
                 onConfigChanged(if (editHome) config.copy(homePhotoOffsetY = v) else config.copy(photoOffsetY = v))
             },
-            onReset = {
+            onRightReset = {
                 onConfigChanged(if (editHome) config.copy(homePhotoOffsetY = 0f) else config.copy(photoOffsetY = 0f))
             }
         )
+
+        Spacer(modifier = Modifier.height(18.dp))
+        StudioExpandableSection(
+            title = "Lock Screen Layers",
+            subtitle = if (config.customCutoutEnabled) "Custom transparent Subject PNG active" else "Auto cutout ON · Tap to import your own PNG cutout",
+            badgeText = if (config.customCutoutEnabled) "Custom PNG" else "Auto",
+            isActive = config.customCutoutEnabled,
+            initiallyExpanded = config.customCutoutEnabled
+        ) {
+            Spacer(modifier = Modifier.height(6.dp))
+            StudioToggleRow(
+                label = "Custom Subject PNG",
+                subtitle = if (config.customCutoutEnabled) {
+                    "Auto cutout OFF · Use your own transparent PNG"
+                } else {
+                    "Auto cutout ON · App isolates subject automatically"
+                },
+                checked = config.customCutoutEnabled,
+                isEnabled = !isLoading,
+                onCheckedChange = { enabled ->
+                    onConfigChanged(config.copy(customCutoutEnabled = enabled))
+                }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            if (config.customCutoutEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = isEnabled)
+                            .clickable(enabled = !isLoading) { onPickOriginalPhoto() }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isEnabled) Icons.Rounded.Check else Icons.Rounded.PhotoLibrary,
+                            contentDescription = null,
+                            tint = if (isEnabled) AppColors.AccentGold else AppColors.TextPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isEnabled) "Original Photo" else "Pick Original",
+                            color = if (isEnabled) AppColors.AccentGold else AppColors.TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = hasSubjectCutout)
+                            .clickable(enabled = !isLoading) { onPickSubjectPng() }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (hasSubjectCutout) Icons.Rounded.Check else Icons.Rounded.Layers,
+                            contentDescription = null,
+                            tint = if (hasSubjectCutout) AppColors.AccentGold else AppColors.TextPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (hasSubjectCutout) "Subject PNG" else "Add Subject PNG",
+                            color = if (hasSubjectCutout) AppColors.AccentGold else AppColors.TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (hasSubjectCutout || isEnabled) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (hasSubjectCutout) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .liquidGlass(shape = RoundedCornerShape(12.dp), surfaceAlpha = 0.12f)
+                                    .clickable(enabled = !isLoading) { onClearSubjectPng() }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFF6B6B),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Remove PNG",
+                                    color = Color(0xFFFF6B6B),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                        if (isEnabled) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .liquidGlass(shape = RoundedCornerShape(12.dp), surfaceAlpha = 0.12f)
+                                    .clickable(enabled = !isLoading) { onRunAutoCutout() }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = AppColors.TextSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "Auto Cutout",
+                                    color = AppColors.TextSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Export your transparent PNG at the same canvas size as the original photo for pixel-exact alignment. The clock automatically sits behind the PNG.",
+                    color = AppColors.TextMuted,
+                    fontSize = 11.sp
+                )
+            } else if (isEnabled && !hasSubjectCutout) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .liquidGlass(shape = RoundedCornerShape(14.dp), surfaceAlpha = 0.16f)
+                        .clickable(enabled = !isLoading) { onRunAutoCutout() }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = AppColors.AccentGold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Run Auto Cutout on Current Photo",
+                        color = AppColors.AccentGold,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        val hasPerspective = kotlin.math.abs(config.rotation) > 0.5f ||
+            kotlin.math.abs(config.stretch - 1f) > 0.02f ||
+            kotlin.math.abs(config.horizontalSkew) > 0.02f ||
+            kotlin.math.abs(config.verticalSkew) > 0.02f ||
+            kotlin.math.abs(config.bottomSkewH) > 0.02f ||
+            kotlin.math.abs(config.leftSkew) > 0.02f
+        StudioExpandableSection(
+            title = "3D Perspective & Dual Framing",
+            subtitle = "Tilt the clock in 3D space or customize separate Lock/Home framing",
+            badgeText = if (hasPerspective || config.separateHomeFraming) "Active" else "Off",
+            isActive = hasPerspective || config.separateHomeFraming,
+            initiallyExpanded = false
+        ) {
+            Spacer(modifier = Modifier.height(6.dp))
+            StudioToggleRow(
+                label = "Separate Home Framing",
+                subtitle = "Use a different zoom & pan on Home Screen after unlock",
+                checked = config.separateHomeFraming,
+                isEnabled = isEnabled,
+                onCheckedChange = { enabled ->
+                    if (enabled) {
+                        val isHomeDefault = config.homePhotoScale == 1.0f &&
+                            config.homePhotoOffsetX == 0f &&
+                            config.homePhotoOffsetY == 0f
+                        onConfigChanged(
+                            config.copy(
+                                separateHomeFraming = true,
+                                homePhotoScale = if (isHomeDefault) config.photoScale else config.homePhotoScale,
+                                homePhotoOffsetX = if (isHomeDefault) config.photoOffsetX else config.homePhotoOffsetX,
+                                homePhotoOffsetY = if (isHomeDefault) config.photoOffsetY else config.homePhotoOffsetY
+                            )
+                        )
+                        onEditingHomeFramingChange(true)
+                    } else {
+                        onConfigChanged(config.copy(separateHomeFraming = false))
+                        onEditingHomeFramingChange(false)
+                    }
+                }
+            )
+            if (config.separateHomeFraming) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        false to "Lock Framing",
+                        true to "Home Framing"
+                    ).forEach { (isHomeTab, tabLabel) ->
+                        val selected = editingHomeFraming == isHomeTab
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
+                                .clickable(enabled = isEnabled) { onEditingHomeFramingChange(isHomeTab) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = tabLabel,
+                                color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.studio_transform_presets),
+                color = if (isEnabled) AppColors.TextPrimary else AppColors.TextMuted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val presets = listOf(
+                    Triple(stringResource(R.string.studio_preset_normal), 0f to 1.0f, 0f to 0f),
+                    Triple(stringResource(R.string.studio_preset_slanted), 0f to 1.0f, -0.22f to 0f),
+                    Triple(stringResource(R.string.studio_preset_tilt), -8f to 1.05f, 0.14f to -0.08f),
+                    Triple(stringResource(R.string.studio_preset_tall), 0f to 1.35f, 0f to 0f)
+                )
+                presets.forEach { (label, rotStretch, skews) ->
+                    val isSelected = kotlin.math.abs(config.rotation - rotStretch.first) < 0.5f &&
+                        kotlin.math.abs(config.stretch - rotStretch.second) < 0.02f &&
+                        kotlin.math.abs(config.horizontalSkew - skews.first) < 0.02f &&
+                        kotlin.math.abs(config.verticalSkew - skews.second) < 0.02f &&
+                        kotlin.math.abs(config.bottomSkewH) < 0.02f &&
+                        kotlin.math.abs(config.leftSkew) < 0.02f
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
+                            .clickable(enabled = isEnabled) {
+                                onConfigChanged(
+                                    config.copy(
+                                        rotation = rotStretch.first,
+                                        stretch = rotStretch.second,
+                                        horizontalSkew = skews.first,
+                                        verticalSkew = skews.second,
+                                        bottomSkewH = 0f,
+                                        leftSkew = 0f
+                                    )
+                                )
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) AppColors.AccentGold else AppColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            DepthSliderRow(
+                label = stringResource(R.string.label_rotation),
+                valueText = "${config.rotation.roundToInt()}\u00B0",
+                value = config.rotation,
+                min = -180f,
+                max = 180f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(rotation = it)) },
+                onReset = { onConfigChanged(config.copy(rotation = 0f)) }
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            DepthSliderRow(
+                label = stringResource(R.string.studio_transform_stretch),
+                valueText = String.format("%.2f", config.stretch),
+                value = config.stretch,
+                min = 0.5f,
+                max = 2.0f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(stretch = it)) },
+                onReset = { onConfigChanged(config.copy(stretch = 1f)) }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            DepthSliderPairRow(
+                leftLabel = "H Skew",
+                leftValueText = String.format("%.2f", config.horizontalSkew),
+                leftValue = config.horizontalSkew,
+                leftMin = -1.0f,
+                leftMax = 1.0f,
+                leftEnabled = isEnabled,
+                onLeftChange = { onConfigChanged(config.copy(horizontalSkew = it)) },
+                onLeftReset = { onConfigChanged(config.copy(horizontalSkew = 0f)) },
+                rightLabel = "V Skew",
+                rightValueText = String.format("%.2f", config.verticalSkew),
+                rightValue = config.verticalSkew,
+                rightMin = -1.0f,
+                rightMax = 1.0f,
+                rightEnabled = isEnabled,
+                onRightChange = { onConfigChanged(config.copy(verticalSkew = it)) },
+                onRightReset = { onConfigChanged(config.copy(verticalSkew = 0f)) }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            DepthSliderPairRow(
+                leftLabel = "Bottom Skew",
+                leftValueText = String.format("%.2f", config.bottomSkewH),
+                leftValue = config.bottomSkewH,
+                leftMin = -1.0f,
+                leftMax = 1.0f,
+                leftEnabled = isEnabled,
+                onLeftChange = { onConfigChanged(config.copy(bottomSkewH = it)) },
+                onLeftReset = { onConfigChanged(config.copy(bottomSkewH = 0f)) },
+                rightLabel = "Left Skew",
+                rightValueText = String.format("%.2f", config.leftSkew),
+                rightValue = config.leftSkew,
+                rightMin = -1.0f,
+                rightMax = 1.0f,
+                rightEnabled = isEnabled,
+                onRightChange = { onConfigChanged(config.copy(leftSkew = it)) },
+                onRightReset = { onConfigChanged(config.copy(leftSkew = 0f)) }
+            )
+        }
 
         if (!isEnabled) UnlockControlsHint()
     }
@@ -1842,8 +1947,6 @@ private fun TypographyTabContent(
     onConfigChanged: (WallpaperConfig) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    var colorPickerTarget by remember { mutableStateOf<String?>(null) }
-    val hasLockImage = remember(lockImagePath) { lockImagePath != null && File(lockImagePath).exists() }
 
     Column(
         modifier = Modifier
@@ -1874,63 +1977,45 @@ private fun TypographyTabContent(
             fontWeight = FontWeight.SemiBold
         )
         Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val modes = listOf(
-                Triple(0, stringResource(R.string.studio_color_solid), true),
-                Triple(1, stringResource(R.string.studio_color_two_tone), !config.liquidGlassClockEnabled),
-                Triple(2, stringResource(R.string.studio_color_gradient), true)
-            )
-            modes.forEach { (modeId, label, modeAvailable) ->
-                val isSelected = colorMode == modeId
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
-                        .clickable(enabled = isEnabled && modeAvailable) {
-                            when (modeId) {
-                                0 -> onConfigChanged(
-                                    config.copy(
-                                        clockGradientEnabled = false,
-                                        separateHourMinuteColor = false
-                                    )
-                                )
-                                1 -> onConfigChanged(
-                                    config.copy(
-                                        separateHourMinuteColor = true,
-                                        clockGradientEnabled = false,
-                                        hourColor = if (config.hourColor == -1) config.fontColor else config.hourColor
-                                    )
-                                )
-                                2 -> onConfigChanged(
-                                    config.copy(
-                                        clockGradientEnabled = true,
-                                        separateHourMinuteColor = false,
-                                        secondaryColor = config.secondaryColor ?: 0xFFFF00C8.toInt()
-                                    )
-                                )
-                            }
-                        }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = when {
-                            !isEnabled || !modeAvailable -> Color.Gray
-                            isSelected -> AppColors.AccentGold
-                            else -> AppColors.TextSecondary
-                        },
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1
+        val solidLbl = stringResource(R.string.studio_color_solid)
+        val twoToneLbl = stringResource(R.string.studio_color_two_tone)
+        val gradLbl = stringResource(R.string.studio_color_gradient)
+        val colorModes = remember(config.liquidGlassClockEnabled, solidLbl, twoToneLbl, gradLbl) {
+            if (config.liquidGlassClockEnabled) {
+                listOf(0 to solidLbl, 2 to gradLbl)
+            } else {
+                listOf(0 to solidLbl, 1 to twoToneLbl, 2 to gradLbl)
+            }
+        }
+        StudioSegmentedCapsule(
+            options = colorModes,
+            selectedKey = colorMode,
+            isEnabled = isEnabled,
+            onSelect = { modeId ->
+                when (modeId) {
+                    0 -> onConfigChanged(
+                        config.copy(
+                            clockGradientEnabled = false,
+                            separateHourMinuteColor = false
+                        )
+                    )
+                    1 -> onConfigChanged(
+                        config.copy(
+                            separateHourMinuteColor = true,
+                            clockGradientEnabled = false,
+                            hourColor = if (config.hourColor == -1) config.fontColor else config.hourColor
+                        )
+                    )
+                    2 -> onConfigChanged(
+                        config.copy(
+                            clockGradientEnabled = true,
+                            separateHourMinuteColor = false,
+                            secondaryColor = config.secondaryColor ?: 0xFFFF00C8.toInt()
+                        )
                     )
                 }
             }
-        }
+        )
         if (config.liquidGlassClockEnabled && isEnabled) {
             Text(
                 text = stringResource(R.string.studio_glass_disable_hint),
@@ -1951,12 +2036,6 @@ private fun TypographyTabContent(
                         onConfigChanged(config.copy(fontColor = it, clockGradientEnabled = false))
                     }
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                PickFromImageButton(
-                    label = "Pick Color from Image",
-                    isEnabled = isEnabled && hasLockImage,
-                    onClick = { colorPickerTarget = "font" }
-                )
             }
             1 -> {
                 StudioColorPickerRow(
@@ -1966,12 +2045,6 @@ private fun TypographyTabContent(
                     isEnabled = isEnabled,
                     onColorSelected = { onConfigChanged(config.copy(hourColor = it)) }
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                PickFromImageButton(
-                    label = "Pick Hour Color from Image",
-                    isEnabled = isEnabled && hasLockImage,
-                    onClick = { colorPickerTarget = "hour" }
-                )
                 Spacer(modifier = Modifier.height(10.dp))
                 StudioColorPickerRow(
                     title = stringResource(R.string.studio_minute_color),
@@ -1979,12 +2052,6 @@ private fun TypographyTabContent(
                     defaultColor = -1,
                     isEnabled = isEnabled,
                     onColorSelected = { onConfigChanged(config.copy(minuteColor = it)) }
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                PickFromImageButton(
-                    label = "Pick Minute Color from Image",
-                    isEnabled = isEnabled && hasLockImage,
-                    onClick = { colorPickerTarget = "minute" }
                 )
             }
             else -> {
@@ -2030,24 +2097,6 @@ private fun TypographyTabContent(
                         )
                     }
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PickFromImageButton(
-                        label = "Pick Start",
-                        isEnabled = isEnabled && hasLockImage,
-                        onClick = { colorPickerTarget = "grad_start" },
-                        modifier = Modifier.weight(1f)
-                    )
-                    PickFromImageButton(
-                        label = "Pick End",
-                        isEnabled = isEnabled && hasLockImage,
-                        onClick = { colorPickerTarget = "grad_end" },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
             }
         }
 
@@ -2067,131 +2116,73 @@ private fun TypographyTabContent(
                 "HH MM" to "12 30"
             )
         }
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(end = 8.dp)
-        ) {
-            items(clockStyles) { (formatKey, previewLabel) ->
-                val isSelected = config.clockFormat == formatKey
-                Box(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .alpha(if (isEnabled) 1f else 0.5f)
-                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
-                        .clickable(enabled = isEnabled) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onConfigChanged(config.copy(clockFormat = formatKey))
-                        }
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = previewLabel,
-                        color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-        StudioSectionHeader(
-            title = stringResource(R.string.studio_depth_style),
+        StudioSegmentedCapsule(
+            options = clockStyles,
+            selectedKey = config.clockFormat,
             isEnabled = isEnabled,
-            onReset = { onConfigChanged(config.copy(depthMode = "Standard")) }
+            onSelect = { onConfigChanged(config.copy(clockFormat = it)) }
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        val defaultLbl = stringResource(R.string.studio_depth_default)
-        val hrsFwdLbl = stringResource(R.string.studio_depth_hours_fwd)
-        val minFwdLbl = stringResource(R.string.studio_depth_minutes_fwd)
-        val depthStyles = remember(defaultLbl, hrsFwdLbl, minFwdLbl) {
-            listOf(
-                "Standard" to defaultLbl,
-                "Hours Forward" to hrsFwdLbl,
-                "Minutes Forward" to minFwdLbl
+
+        Spacer(modifier = Modifier.height(22.dp))
+        StudioExpandableSection(
+            title = "Advanced Clock Styling",
+            subtitle = "Depth split mode, letter spacing & multi-line spacing",
+            badgeText = config.depthMode,
+            isActive = config.depthMode != "Standard" || kotlin.math.abs(config.letterSpacing) > 0.5f,
+            initiallyExpanded = false
+        ) {
+            Spacer(modifier = Modifier.height(6.dp))
+            StudioSectionHeader(
+                title = stringResource(R.string.studio_depth_style),
+                isEnabled = isEnabled,
+                onReset = { onConfigChanged(config.copy(depthMode = "Standard")) }
             )
-        }
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(end = 8.dp)
-        ) {
-            items(depthStyles) { (modeKey, label) ->
-                val isSelected = config.depthMode == modeKey
-                Box(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .alpha(if (isEnabled) 1f else 0.5f)
-                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
-                        .clickable(enabled = isEnabled) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onConfigChanged(config.copy(depthMode = modeKey))
-                        }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary.copy(alpha = 0.85f),
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                    )
-                }
+            Spacer(modifier = Modifier.height(10.dp))
+            val defaultLbl = stringResource(R.string.studio_depth_default)
+            val hrsFwdLbl = stringResource(R.string.studio_depth_hours_fwd)
+            val minFwdLbl = stringResource(R.string.studio_depth_minutes_fwd)
+            val depthStyles = remember(defaultLbl, hrsFwdLbl, minFwdLbl) {
+                listOf(
+                    "Standard" to defaultLbl,
+                    "Hours Forward" to hrsFwdLbl,
+                    "Minutes Forward" to minFwdLbl
+                )
             }
-        }
+            StudioSegmentedCapsule(
+                options = depthStyles,
+                selectedKey = config.depthMode,
+                isEnabled = isEnabled,
+                onSelect = { onConfigChanged(config.copy(depthMode = it)) }
+            )
 
-        Spacer(modifier = Modifier.height(24.dp))
-        DepthSliderRow(
-            label = stringResource(R.string.studio_letter_spacing),
-            valueText = String.format("%.0f", config.letterSpacing),
-            value = config.letterSpacing,
-            min = -10f,
-            max = 25f,
-            isEnabled = isEnabled,
-            onValueChange = { onConfigChanged(config.copy(letterSpacing = it)) },
-            onReset = { onConfigChanged(config.copy(letterSpacing = 0f)) }
-        )
-
-        if (config.clockFormat == "HH/MM") {
             Spacer(modifier = Modifier.height(18.dp))
             DepthSliderRow(
-                label = "Line Spacing",
-                valueText = String.format("%.2fx", config.clockLineSpacing),
-                value = config.clockLineSpacing,
-                min = 0.6f,
-                max = 1.5f,
+                label = stringResource(R.string.studio_letter_spacing),
+                valueText = String.format("%.0f", config.letterSpacing),
+                value = config.letterSpacing,
+                min = -10f,
+                max = 25f,
                 isEnabled = isEnabled,
-                onValueChange = { onConfigChanged(config.copy(clockLineSpacing = it)) },
-                onReset = { onConfigChanged(config.copy(clockLineSpacing = 0.90f)) }
+                onValueChange = { onConfigChanged(config.copy(letterSpacing = it)) },
+                onReset = { onConfigChanged(config.copy(letterSpacing = 0f)) }
             )
+
+            if (config.clockFormat == "HH/MM") {
+                Spacer(modifier = Modifier.height(16.dp))
+                DepthSliderRow(
+                    label = "Line Spacing",
+                    valueText = String.format("%.2fx", config.clockLineSpacing),
+                    value = config.clockLineSpacing,
+                    min = 0.6f,
+                    max = 1.5f,
+                    isEnabled = isEnabled,
+                    onValueChange = { onConfigChanged(config.copy(clockLineSpacing = it)) },
+                    onReset = { onConfigChanged(config.copy(clockLineSpacing = 0.90f)) }
+                )
+            }
         }
 
         if (!isEnabled) UnlockControlsHint()
-    }
-
-    val activeTarget = colorPickerTarget
-    if (activeTarget != null && hasLockImage) {
-        val initial = when (activeTarget) {
-            "hour" -> config.hourColor
-            "minute" -> config.minuteColor
-            "grad_end" -> config.secondaryColor ?: 0xFFFF00C8.toInt()
-            else -> config.fontColor
-        }
-        ImageColorPickerDialog(
-            imagePath = lockImagePath,
-            initialColor = initial,
-            onDismiss = { colorPickerTarget = null },
-            onColorPicked = { picked ->
-                colorPickerTarget = null
-                when (activeTarget) {
-                    "font" -> onConfigChanged(config.copy(fontColor = picked, clockGradientEnabled = false))
-                    "hour" -> onConfigChanged(config.copy(hourColor = picked))
-                    "minute" -> onConfigChanged(config.copy(minuteColor = picked))
-                    "grad_start" -> onConfigChanged(config.copy(fontColor = picked, clockGradientEnabled = true))
-                    "grad_end" -> onConfigChanged(config.copy(secondaryColor = picked, clockGradientEnabled = true))
-                }
-            }
-        )
     }
 }
 
@@ -2259,6 +2250,113 @@ private fun EffectsTabContent(
                 }
             }
         )
+        if (config.liquidGlassClockEnabled) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                    .padding(12.dp)
+            ) {
+                StudioToggleRow(
+                    label = stringResource(R.string.studio_enable_edge),
+                    subtitle = stringResource(R.string.studio_enable_edge_sub),
+                    checked = config.edgeStrokeEnabled,
+                    isEnabled = isEnabled,
+                    onCheckedChange = {
+                        edgeAutoEnabledByGlass = false
+                        onConfigChanged(config.copy(edgeStrokeEnabled = it))
+                    }
+                )
+                if (config.edgeStrokeEnabled) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    DepthSliderRow(
+                        label = "Edge Width",
+                        valueText = String.format("%.1fpx", config.edgeWidth),
+                        value = config.edgeWidth,
+                        min = 0.5f,
+                        max = 20f,
+                        isEnabled = isEnabled,
+                        onValueChange = { onConfigChanged(config.copy(edgeWidth = it)) },
+                        onReset = { onConfigChanged(config.copy(edgeWidth = 8.0f)) }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    DepthSliderRow(
+                        label = "Glow Intensity",
+                        valueText = String.format("%.1f", config.edgeGlowIntensity),
+                        value = config.edgeGlowIntensity,
+                        min = 0f,
+                        max = 3f,
+                        isEnabled = isEnabled,
+                        onValueChange = { onConfigChanged(config.copy(edgeGlowIntensity = it)) },
+                        onReset = { onConfigChanged(config.copy(edgeGlowIntensity = 0.5f)) }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    DepthSliderRow(
+                        label = "Luma",
+                        valueText = String.format("%.1fx", config.edgeLuma),
+                        value = config.edgeLuma,
+                        min = 0.5f,
+                        max = 4f,
+                        isEnabled = isEnabled,
+                        onValueChange = { onConfigChanged(config.copy(edgeLuma = it)) },
+                        onReset = { onConfigChanged(config.copy(edgeLuma = 2.5f)) }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                StudioToggleRow(
+                    label = stringResource(R.string.studio_enable_atmos),
+                    subtitle = stringResource(R.string.studio_enable_atmos_sub),
+                    checked = config.atmosphericDepthEnabled,
+                    isEnabled = isEnabled,
+                    onCheckedChange = {
+                        atmosphericAutoEnabledByGlass = false
+                        onConfigChanged(config.copy(atmosphericDepthEnabled = it))
+                    }
+                )
+                if (config.atmosphericDepthEnabled) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    DepthSliderRow(
+                        label = "Opacity",
+                        valueText = "${(config.atmosphericOpacity * 100f).roundToInt()}%",
+                        value = config.atmosphericOpacity,
+                        min = 0f,
+                        max = 1f,
+                        isEnabled = isEnabled,
+                        onValueChange = { onConfigChanged(config.copy(atmosphericOpacity = it)) },
+                        onReset = { onConfigChanged(config.copy(atmosphericOpacity = 1.0f)) }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    DepthSliderRow(
+                        label = "Amount",
+                        valueText = "${(config.atmosphericAmount * 100f).roundToInt()}%",
+                        value = config.atmosphericAmount,
+                        min = 0f,
+                        max = 1f,
+                        isEnabled = isEnabled,
+                        onValueChange = { onConfigChanged(config.copy(atmosphericAmount = it)) },
+                        onReset = { onConfigChanged(config.copy(atmosphericAmount = 1.0f)) }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    DepthSliderRow(
+                        label = "Luma",
+                        valueText = String.format("%.1fx", config.atmosphericLuma),
+                        value = config.atmosphericLuma,
+                        min = 0.5f,
+                        max = 4f,
+                        isEnabled = isEnabled,
+                        onValueChange = { onConfigChanged(config.copy(atmosphericLuma = it)) },
+                        onReset = { onConfigChanged(config.copy(atmosphericLuma = 1.2f)) }
+                    )
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(14.dp))
         DepthSliderRow(
             label = stringResource(R.string.studio_text_opacity),
@@ -2271,8 +2369,15 @@ private fun EffectsTabContent(
             onReset = { onConfigChanged(config.copy(textOpacity = 1f)) }
         )
         Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-        Spacer(modifier = Modifier.height(14.dp))
+        val hasStyleEffects = config.hollowClockEnabled || config.strokeEnabled
+        StudioExpandableSection(
+            title = stringResource(R.string.studio_style_shadow),
+            subtitle = "Shadow, hollow digits & outline stroke",
+            badgeText = if (hasStyleEffects) "Active" else "Basic",
+            isActive = hasStyleEffects,
+            initiallyExpanded = false
+        ) {
+        Spacer(modifier = Modifier.height(6.dp))
         StudioToggleRow(
             label = stringResource(R.string.studio_shadow),
             subtitle = stringResource(R.string.studio_shadow_sub),
@@ -2321,122 +2426,18 @@ private fun EffectsTabContent(
                 onReset = { onConfigChanged(config.copy(strokeWidth = 6.0f)) }
             )
         }
-
-        Spacer(modifier = Modifier.height(18.dp))
-        Text(
-            text = stringResource(R.string.studio_edge_stroke),
-            color = if (isEnabled) Color.White else Color.Gray,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        StudioToggleRow(
-            label = stringResource(R.string.studio_enable_edge),
-            subtitle = stringResource(R.string.studio_enable_edge_sub),
-            checked = config.edgeStrokeEnabled,
-            isEnabled = isEnabled,
-            onCheckedChange = {
-                edgeAutoEnabledByGlass = false
-                onConfigChanged(config.copy(edgeStrokeEnabled = it))
-            }
-        )
-        if (config.edgeStrokeEnabled) {
-            Spacer(modifier = Modifier.height(12.dp))
-            DepthSliderRow(
-                label = "Edge Width",
-                valueText = String.format("%.1fpx", config.edgeWidth),
-                value = config.edgeWidth,
-                min = 0.5f,
-                max = 20f,
-                isEnabled = isEnabled,
-                onValueChange = { onConfigChanged(config.copy(edgeWidth = it)) },
-                onReset = { onConfigChanged(config.copy(edgeWidth = 8.0f)) }
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            DepthSliderRow(
-                label = "Glow Intensity",
-                valueText = String.format("%.1f", config.edgeGlowIntensity),
-                value = config.edgeGlowIntensity,
-                min = 0f,
-                max = 3f,
-                isEnabled = isEnabled,
-                onValueChange = { onConfigChanged(config.copy(edgeGlowIntensity = it)) },
-                onReset = { onConfigChanged(config.copy(edgeGlowIntensity = 0.5f)) }
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            DepthSliderRow(
-                label = "Luma",
-                valueText = String.format("%.1fx", config.edgeLuma),
-                value = config.edgeLuma,
-                min = 0.5f,
-                max = 4f,
-                isEnabled = isEnabled,
-                onValueChange = { onConfigChanged(config.copy(edgeLuma = it)) },
-                onReset = { onConfigChanged(config.copy(edgeLuma = 2.5f)) }
-            )
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
-        Text(
-            text = stringResource(R.string.studio_atmos_depth),
-            color = if (isEnabled) Color.White else Color.Gray,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        StudioToggleRow(
-            label = stringResource(R.string.studio_enable_atmos),
-            subtitle = stringResource(R.string.studio_enable_atmos_sub),
-            checked = config.atmosphericDepthEnabled,
-            isEnabled = isEnabled,
-            onCheckedChange = {
-                atmosphericAutoEnabledByGlass = false
-                onConfigChanged(config.copy(atmosphericDepthEnabled = it))
-            }
-        )
-        if (config.atmosphericDepthEnabled) {
-            Spacer(modifier = Modifier.height(12.dp))
-            DepthSliderRow(
-                label = "Opacity",
-                valueText = "${(config.atmosphericOpacity * 100f).roundToInt()}%",
-                value = config.atmosphericOpacity,
-                min = 0f,
-                max = 1f,
-                isEnabled = isEnabled,
-                onValueChange = { onConfigChanged(config.copy(atmosphericOpacity = it)) },
-                onReset = { onConfigChanged(config.copy(atmosphericOpacity = 1.0f)) }
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            DepthSliderRow(
-                label = "Amount",
-                valueText = "${(config.atmosphericAmount * 100f).roundToInt()}%",
-                value = config.atmosphericAmount,
-                min = 0f,
-                max = 1f,
-                isEnabled = isEnabled,
-                onValueChange = { onConfigChanged(config.copy(atmosphericAmount = it)) },
-                onReset = { onConfigChanged(config.copy(atmosphericAmount = 1.0f)) }
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            DepthSliderRow(
-                label = "Luma",
-                valueText = String.format("%.1fx", config.atmosphericLuma),
-                value = config.atmosphericLuma,
-                min = 0.5f,
-                max = 4f,
-                isEnabled = isEnabled,
-                onValueChange = { onConfigChanged(config.copy(atmosphericLuma = it)) },
-                onReset = { onConfigChanged(config.copy(atmosphericLuma = 1.2f)) }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(22.dp))
-        Text(
-            text = stringResource(R.string.studio_live_motion),
-            color = if (isEnabled) Color.White else Color.Gray,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Spacer(modifier = Modifier.height(14.dp))
+        StudioExpandableSection(
+            title = "Unlock & Live Motion",
+            subtitle = "Spring unlock settle, shimmer, gradient, speed & motion intensity",
+            badgeText = if (config.unlockTransitionEnabled || config.animatedGradientEnabled || config.glassShimmerEnabled) {
+                String.format("%.1fx", config.animationSpeed)
+            } else "Off",
+            isActive = config.unlockTransitionEnabled || config.animatedGradientEnabled || config.glassShimmerEnabled,
+            initiallyExpanded = false
+        ) {
         Spacer(modifier = Modifier.height(6.dp))
         val isAnimated = config.animatedGradientEnabled || config.glassShimmerEnabled ||
             (config.parallaxEnabled && config.gyroParallaxEnabled)
@@ -2477,19 +2478,6 @@ private fun EffectsTabContent(
             isEnabled = isEnabled && config.liquidGlassClockEnabled,
             onCheckedChange = { onConfigChanged(config.copy(glassShimmerEnabled = it)) }
         )
-        if (config.animatedGradientEnabled || config.glassShimmerEnabled) {
-            Spacer(modifier = Modifier.height(12.dp))
-            DepthSliderRow(
-                label = stringResource(R.string.studio_anim_speed),
-                valueText = String.format("%.1fx", config.animationSpeed),
-                value = config.animationSpeed,
-                min = 0.3f,
-                max = 2.5f,
-                isEnabled = isEnabled,
-                onValueChange = { onConfigChanged(config.copy(animationSpeed = it)) },
-                onReset = { onConfigChanged(config.copy(animationSpeed = 1.0f)) }
-            )
-        }
         Spacer(modifier = Modifier.height(10.dp))
         StudioToggleRow(
             label = stringResource(R.string.studio_unlock_transition),
@@ -2498,27 +2486,74 @@ private fun EffectsTabContent(
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(unlockTransitionEnabled = it)) }
         )
-        Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+        Spacer(modifier = Modifier.height(12.dp))
+        DepthSliderRow(
+            label = stringResource(R.string.studio_anim_speed),
+            valueText = String.format("%.1fx", config.animationSpeed),
+            value = config.animationSpeed,
+            min = 0.3f,
+            max = 2.5f,
+            isEnabled = isEnabled,
+            onValueChange = { onConfigChanged(config.copy(animationSpeed = it)) },
+            onReset = { onConfigChanged(config.copy(animationSpeed = 1.0f)) }
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        DepthSliderRow(
+            label = "Motion Intensity",
+            valueText = "${(config.motionIntensity * 100).toInt()}%",
+            value = config.motionIntensity,
+            min = 0.4f,
+            max = 1.6f,
+            isEnabled = isEnabled,
+            onValueChange = { onConfigChanged(config.copy(motionIntensity = it)) },
+            onReset = { onConfigChanged(config.copy(motionIntensity = 1.0f)) }
+        )
+        }
+
         Spacer(modifier = Modifier.height(14.dp))
+        val hasWake = config.wakeClockStyle != "off" || config.wakeWallpaperMotion != "off" ||
+            (config.wakeSubjectMotion != "off" && config.wakeSubjectMotion != "sync")
+        StudioExpandableSection(
+            title = stringResource(R.string.studio_wake_section_title),
+            subtitle = stringResource(R.string.studio_enable_wake_anim_sub),
+            badgeText = if (hasWake) "${config.wakeClockStyle} • ${config.wakeWallpaperMotion}" else "Off",
+            isActive = hasWake,
+            initiallyExpanded = false
+        ) {
+        Spacer(modifier = Modifier.height(6.dp))
+        StudioToggleRow(
+            label = stringResource(R.string.studio_enable_wake_anim),
+            subtitle = stringResource(R.string.studio_enable_wake_anim_sub),
+            checked = hasWake,
+            isEnabled = isEnabled,
+            onCheckedChange = { enabled ->
+                if (enabled) {
+                    onConfigChanged(
+                        config.copy(
+                            wakeClockStyle = if (config.wakeClockStyle == "off") "stretch" else config.wakeClockStyle,
+                            wakeWallpaperMotion = if (config.wakeWallpaperMotion == "off") "zoom_out" else config.wakeWallpaperMotion,
+                            wakeSubjectMotion = if (config.wakeSubjectMotion == "off") "sync" else config.wakeSubjectMotion
+                        )
+                    )
+                    onReplayWake()
+                } else {
+                    onConfigChanged(
+                        config.copy(
+                            wakeClockStyle = "off",
+                            wakeWallpaperMotion = "off",
+                            wakeSubjectMotion = "off"
+                        )
+                    )
+                }
+            }
+        )
+        if (hasWake) {
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Screen Wake-Up Animation",
-                    color = if (isEnabled) AppColors.TextPrimary else AppColors.TextMuted,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Animate clock and background on lock screen wake",
-                    color = AppColors.TextMuted,
-                    fontSize = 11.5.sp
-                )
-            }
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
@@ -2543,55 +2578,33 @@ private fun EffectsTabContent(
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = "Clock Wake-Up",
-            color = AppColors.TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(
-                listOf(
-                    "off" to "Off",
-                    "stretch" to "Stretch",
-                    "stretch_down" to "Stretch Down",
-                    "curtain" to "Curtain Reveal",
-                    "pop" to "Pop-In",
-                    "elastic" to "Elastic Bounce",
-                    "rise" to "Rise",
-                    "drop" to "Drop Settle",
-                    "zoom_focus" to "Zoom Focus",
-                    "expand_x" to "Expand Wide",
-                    "swing" to "3D Flip-In",
-                    "tilt" to "Tilt",
-                    "breathe" to "Breathe"
-                )
-            ) { (mode, label) ->
-                val selected = config.wakeClockStyle == mode
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
-                        .clickable(enabled = isEnabled) {
-                            onConfigChanged(config.copy(wakeClockStyle = mode))
-                            if (mode != "off") onReplayWake()
-                        }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
-            }
+        val clockWakeOptions = remember {
+            listOf(
+                "off" to "Off",
+                "stretch" to "Stretch",
+                "stretch_down" to "Stretch Down",
+                "curtain" to "Curtain Reveal",
+                "pop" to "Pop-In",
+                "elastic" to "Elastic Bounce",
+                "rise" to "Rise",
+                "drop" to "Drop Settle",
+                "zoom_focus" to "Zoom Focus",
+                "expand_x" to "Expand Wide",
+                "swing" to "3D Flip-In",
+                "tilt" to "Tilt",
+                "breathe" to "Breathe"
+            )
         }
+        StudioDropdownSelector(
+            title = "Clock Wake-Up",
+            options = clockWakeOptions,
+            selectedKey = config.wakeClockStyle,
+            isEnabled = isEnabled,
+            onSelect = { mode ->
+                onConfigChanged(config.copy(wakeClockStyle = mode))
+                if (mode != "off") onReplayWake()
+            }
+        )
         if (config.wakeClockStyle != "off") {
             WakeDurationRow(
                 label = "Clock Wake-Up Duration",
@@ -2603,14 +2616,7 @@ private fun EffectsTabContent(
                 }
             )
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "Background Wake-Up",
-            color = AppColors.TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         val layerMotionOptions = remember {
             listOf(
                 "off" to "Off",
@@ -2625,32 +2631,16 @@ private fun EffectsTabContent(
                 "fade_in" to "Fade Reveal"
             )
         }
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(layerMotionOptions) { (mode, label) ->
-                val selected = config.wakeWallpaperMotion == mode
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
-                        .clickable(enabled = isEnabled) {
-                            onConfigChanged(config.copy(wakeWallpaperMotion = mode))
-                            if (mode != "off") onReplayWake()
-                        }
-                        .padding(horizontal = 15.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
+        StudioDropdownSelector(
+            title = "Background Wake-Up",
+            options = layerMotionOptions,
+            selectedKey = config.wakeWallpaperMotion,
+            isEnabled = isEnabled,
+            onSelect = { mode ->
+                onConfigChanged(config.copy(wakeWallpaperMotion = mode))
+                if (mode != "off") onReplayWake()
             }
-        }
+        )
         if (config.wakeWallpaperMotion != "off") {
             WakeDurationRow(
                 label = "Background Wake-Up Duration",
@@ -2662,43 +2652,20 @@ private fun EffectsTabContent(
                 }
             )
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "Subject (PNG) Wake-Up",
-            color = AppColors.TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         val subjectMotionOptions = remember(layerMotionOptions) {
             listOf("sync" to "Same as BG") + layerMotionOptions
         }
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(subjectMotionOptions) { (mode, label) ->
-                val selected = config.wakeSubjectMotion == mode
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
-                        .clickable(enabled = isEnabled) {
-                            onConfigChanged(config.copy(wakeSubjectMotion = mode))
-                            if (mode != "off") onReplayWake()
-                        }
-                        .padding(horizontal = 15.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
+        StudioDropdownSelector(
+            title = "Subject (PNG) Wake-Up",
+            options = subjectMotionOptions,
+            selectedKey = config.wakeSubjectMotion,
+            isEnabled = isEnabled,
+            onSelect = { mode ->
+                onConfigChanged(config.copy(wakeSubjectMotion = mode))
+                if (mode != "off") onReplayWake()
             }
-        }
+        )
         if (config.wakeSubjectMotion != "off" && config.wakeSubjectMotion != "sync") {
             WakeDurationRow(
                 label = "Subject Wake-Up Duration",
@@ -2710,12 +2677,25 @@ private fun EffectsTabContent(
                 }
             )
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-        ChargingSection(config, isEnabled, onConfigChanged, onReplayCharge)
-        Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-        Spacer(modifier = Modifier.height(12.dp))
+        }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        ChargingExpandableSection(
+            config = config,
+            isEnabled = isEnabled,
+            onConfigChanged = onConfigChanged,
+            onPreview = onReplayCharge
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+        StudioExpandableSection(
+            title = "Parallax & Atmosphere",
+            subtitle = "Gyro tilt depth & time-of-day tone shift",
+            badgeText = if (config.parallaxEnabled || config.timeOfDayToneEnabled) "On" else "Off",
+            isActive = config.parallaxEnabled || config.timeOfDayToneEnabled,
+            initiallyExpanded = false
+        ) {
+        Spacer(modifier = Modifier.height(6.dp))
         StudioToggleRow(
             label = stringResource(R.string.studio_parallax),
             subtitle = stringResource(R.string.studio_parallax_sub),
@@ -2787,8 +2767,75 @@ private fun EffectsTabContent(
                 }
             }
         }
+        }
 
         if (!isEnabled) UnlockControlsHint()
+    }
+}
+
+@Composable
+private fun DateAndStyleTabContent(
+    config: WallpaperConfig,
+    isEnabled: Boolean,
+    onConfigChanged: (WallpaperConfig) -> Unit,
+    onReplayCustomText: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        StudioExpandableSection(
+            title = "Date Display & Position",
+            subtitle = "Show lock screen date, adjust size & placement",
+            badgeText = if (config.showDate) "On" else "Off",
+            isActive = config.showDate,
+            initiallyExpanded = true
+        ) {
+            Spacer(modifier = Modifier.height(6.dp))
+            DateTabContent(
+                config = config,
+                isEnabled = isEnabled,
+                onConfigChanged = onConfigChanged,
+                scrollable = false
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        StudioExpandableSection(
+            title = "Date Style & Format",
+            subtitle = "Format, font, color, orientation, glass & shadow",
+            badgeText = if (config.showDate) config.dateFormat else "Off",
+            isActive = config.showDate,
+            initiallyExpanded = false
+        ) {
+            Spacer(modifier = Modifier.height(6.dp))
+            DateSettingsTabContent(
+                config = config,
+                isEnabled = isEnabled,
+                onConfigChanged = onConfigChanged,
+                scrollable = false
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        StudioExpandableSection(
+            title = "Custom Text Widget",
+            subtitle = "Personal quote or {BATTERY} badge with entrance animation",
+            badgeText = if (config.customTextEnabled) "On" else "Off",
+            isActive = config.customTextEnabled,
+            initiallyExpanded = false
+        ) {
+            Spacer(modifier = Modifier.height(6.dp))
+            CustomTextTabContent(
+                config = config,
+                isEnabled = isEnabled,
+                onConfigChanged = onConfigChanged,
+                onReplayCustomText = onReplayCustomText,
+                scrollable = false
+            )
+        }
     }
 }
 
@@ -2804,61 +2851,6 @@ private fun TransformTabContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text(
-            text = stringResource(R.string.studio_transform_presets),
-            color = if (isEnabled) Color.White else Color.Gray,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val presets = listOf(
-                Triple(stringResource(R.string.studio_preset_normal), 0f to 1.0f, 0f to 0f),
-                Triple(stringResource(R.string.studio_preset_slanted), 0f to 1.0f, -0.22f to 0f),
-                Triple(stringResource(R.string.studio_preset_tilt), -8f to 1.05f, 0.14f to -0.08f),
-                Triple(stringResource(R.string.studio_preset_tall), 0f to 1.35f, 0f to 0f)
-            )
-            presets.forEach { (label, rotStretch, skews) ->
-                val isSelected = kotlin.math.abs(config.rotation - rotStretch.first) < 0.5f &&
-                    kotlin.math.abs(config.stretch - rotStretch.second) < 0.02f &&
-                    kotlin.math.abs(config.horizontalSkew - skews.first) < 0.02f &&
-                    kotlin.math.abs(config.verticalSkew - skews.second) < 0.02f &&
-                    kotlin.math.abs(config.bottomSkewH) < 0.02f &&
-                    kotlin.math.abs(config.leftSkew) < 0.02f
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = isSelected)
-                        .clickable(enabled = isEnabled) {
-                            onConfigChanged(
-                                config.copy(
-                                    rotation = rotStretch.first,
-                                    stretch = rotStretch.second,
-                                    horizontalSkew = skews.first,
-                                    verticalSkew = skews.second,
-                                    bottomSkewH = 0f,
-                                    leftSkew = 0f
-                                )
-                            )
-                        }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) AppColors.AccentGold else AppColors.TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(18.dp))
         DepthSliderRow(
             label = stringResource(R.string.label_rotation),
             valueText = "${config.rotation.roundToInt()}\u00B0",
@@ -2935,38 +2927,25 @@ private fun WakeDurationRow(
     isEnabled: Boolean,
     onSelect: (Int) -> Unit
 ) {
-    Spacer(modifier = Modifier.height(8.dp))
-    Text(text = label, color = AppColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    Spacer(modifier = Modifier.height(6.dp))
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(
-            listOf(500 to "0.5s", 1000 to "1s", 1500 to "1.5s", 2000 to "2s", 3000 to "3s", 4000 to "4s", 5000 to "5s")
-        ) { (ms, text) ->
-            val selected = selectedMs == ms
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
-                    .clickable(enabled = isEnabled) { onSelect(ms) }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = text,
-                    color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
-                    fontSize = 12.5.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                )
-            }
-        }
-    }
+    Spacer(modifier = Modifier.height(10.dp))
+    val sec = selectedMs.coerceIn(500, 5000) / 1000f
+    DepthSliderRow(
+        label = label,
+        valueText = String.format("%.1fs", sec),
+        value = selectedMs.coerceIn(500, 5000).toFloat(),
+        min = 500f,
+        max = 5000f,
+        isEnabled = isEnabled,
+        onValueChange = { raw ->
+            val snapped = ((raw / 100f).roundToInt() * 100).coerceIn(500, 5000)
+            if (snapped != selectedMs) onSelect(snapped)
+        },
+        onReset = { onSelect(1000) }
+    )
 }
 
 @Composable
-private fun ChargingSection(
+private fun ChargingExpandableSection(
     config: WallpaperConfig,
     isEnabled: Boolean,
     onConfigChanged: (WallpaperConfig) -> Unit,
@@ -2987,195 +2966,193 @@ private fun ChargingSection(
         )
     }
     var selectedSpeedTier by rememberSaveable { mutableStateOf(ChargingEffectRenderer.TIER_NORMAL) }
-
-    Spacer(modifier = Modifier.height(16.dp))
-    Text(
-        text = "Charging Animation",
-        color = AppColors.TextPrimary,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    StudioToggleRow(
-        label = "Speed-Based Charging Fades",
-        subtitle = "Distinct fade & animation for Normal, Fast & Super Fast",
-        checked = config.chargingSpeedModeEnabled,
-        isEnabled = isEnabled,
-        onCheckedChange = { enabled ->
-            onConfigChanged(config.copy(chargingSpeedModeEnabled = enabled))
-        }
-    )
-    Spacer(modifier = Modifier.height(10.dp))
-
-    if (!config.chargingSpeedModeEnabled) {
-        ChargingChips(
-            chargingStyles,
-            config.chargingStyle,
-            isEnabled
-        ) { style ->
-            onConfigChanged(config.copy(chargingStyle = style))
-            if (style != "off") onPreview(ChargingEffectRenderer.TIER_DEFAULT)
-        }
-    } else {
-        // 3-tier selector: Normal (<12W), Fast (12-21W), Super Fast (22W+)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                Triple(ChargingEffectRenderer.TIER_NORMAL, "Normal", "Soft Fade"),
-                Triple(ChargingEffectRenderer.TIER_FAST, "Fast", "Crisp Surge"),
-                Triple(ChargingEffectRenderer.TIER_SUPER_FAST, "Super Fast", "Hyper Flash")
-            ).forEach { (tierKey, title, hint) ->
-                val selected = selectedSpeedTier == tierKey
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
-                        .clickable(enabled = isEnabled) { selectedSpeedTier = tierKey }
-                        .padding(vertical = 8.dp, horizontal = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = title,
-                        color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = hint,
-                        color = if (selected) AppColors.AccentGold.copy(alpha = 0.85f) else AppColors.TextMuted,
-                        fontSize = 10.sp,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        val activeTierStyle = when (selectedSpeedTier) {
-            ChargingEffectRenderer.TIER_FAST -> config.chargingStyleFast
-            ChargingEffectRenderer.TIER_SUPER_FAST -> config.chargingStyleSuperFast
-            else -> config.chargingStyleNormal
-        }
-        ChargingChips(
-            chargingStyles,
-            activeTierStyle,
-            isEnabled
-        ) { style ->
-            val updated = when (selectedSpeedTier) {
-                ChargingEffectRenderer.TIER_FAST -> config.copy(chargingStyleFast = style)
-                ChargingEffectRenderer.TIER_SUPER_FAST -> config.copy(chargingStyleSuperFast = style)
-                else -> config.copy(chargingStyleNormal = style)
-            }
-            onConfigChanged(updated)
-            if (style != "off") onPreview(selectedSpeedTier)
-        }
-    }
-
     val anyActive = ChargingEffectRenderer.isAnyChargingEnabled(config)
-    if (anyActive) {
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = "Charging Effect Layer",
-            color = AppColors.TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                "both" to "Both",
-                "bg_only" to "BG Only",
-                "subject_only" to "Subject PNG"
-            ).forEach { (layerKey, label) ->
-                val selected = config.chargingLayer == layerKey
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = selected)
-                        .clickable(enabled = isEnabled) {
-                            onConfigChanged(config.copy(chargingLayer = layerKey))
-                            val previewTier = if (config.chargingSpeedModeEnabled) selectedSpeedTier else ChargingEffectRenderer.TIER_DEFAULT
-                            onPreview(previewTier)
-                        }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (selected) AppColors.AccentGold else AppColors.TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        ChargingChips(
-            listOf(1000 to "1s", 1500 to "1.5s", 2000 to "2s", 3000 to "3s", 4000 to "4s", 5000 to "5s"),
-            config.chargingDurationMs,
-            isEnabled
-        ) { ms ->
-            onConfigChanged(config.copy(chargingDurationMs = ms))
-            val previewTier = if (config.chargingSpeedModeEnabled) selectedSpeedTier else ChargingEffectRenderer.TIER_DEFAULT
-            onPreview(previewTier)
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        if (!config.chargingSpeedModeEnabled) {
-            ChargingChips(
-                listOf(ChargingEffectRenderer.TIER_DEFAULT to "▶ Preview Charging"),
-                "",
-                isEnabled
-            ) { onPreview(it) }
-        } else {
-            ChargingChips(
-                listOf(
-                    ChargingEffectRenderer.TIER_NORMAL to "▶ Normal",
-                    ChargingEffectRenderer.TIER_FAST to "▶ Fast",
-                    ChargingEffectRenderer.TIER_SUPER_FAST to "▶ Super Fast"
-                ),
-                "",
-                isEnabled
-            ) { tier ->
-                selectedSpeedTier = tier
-                onPreview(tier)
-            }
-        }
+    val badgeText = when {
+        !anyActive -> "Off"
+        config.chargingSpeedModeEnabled -> "3-Tier Speed"
+        else -> chargingStyles.firstOrNull { it.first == config.chargingStyle }?.second ?: "On"
     }
-}
 
-@Composable
-private fun <T> ChargingChips(
-    options: List<Pair<T, String>>,
-    selected: T,
-    isEnabled: Boolean,
-    onPick: (T) -> Unit
-) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    StudioExpandableSection(
+        title = "Charging Animation",
+        subtitle = "9 shader effects, layer targeting & 3-tier speed fades",
+        badgeText = badgeText,
+        isActive = anyActive,
+        initiallyExpanded = false
     ) {
-        items(options) { (value, label) ->
-            val isSelected = value == selected
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = isSelected)
-                    .clickable(enabled = isEnabled) { onPick(value) }
-                    .padding(horizontal = 14.dp, vertical = 9.dp)
-            ) {
-                Text(
-                    text = label,
-                    color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
-                    fontSize = 12.5.sp
+        Spacer(modifier = Modifier.height(6.dp))
+        StudioToggleRow(
+            label = "Speed-Based Charging Fades",
+            subtitle = "Distinct fade & animation for Normal, Fast & Super Fast",
+            checked = config.chargingSpeedModeEnabled,
+            isEnabled = isEnabled,
+            onCheckedChange = { enabled ->
+                onConfigChanged(config.copy(chargingSpeedModeEnabled = enabled))
+            }
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (!config.chargingSpeedModeEnabled) {
+            StudioDropdownSelector(
+                title = "Charging Effect",
+                options = chargingStyles,
+                selectedKey = config.chargingStyle,
+                isEnabled = isEnabled,
+                onSelect = { style ->
+                    onConfigChanged(config.copy(chargingStyle = style))
+                    if (style != "off") onPreview(ChargingEffectRenderer.TIER_DEFAULT)
+                }
+            )
+        } else {
+            val tierOptions = remember {
+                listOf(
+                    ChargingEffectRenderer.TIER_NORMAL to "Normal",
+                    ChargingEffectRenderer.TIER_FAST to "Fast",
+                    ChargingEffectRenderer.TIER_SUPER_FAST to "Super Fast"
                 )
+            }
+            StudioSegmentedCapsule(
+                options = tierOptions,
+                selectedKey = selectedSpeedTier,
+                isEnabled = isEnabled,
+                onSelect = { selectedSpeedTier = it }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            val activeTierStyle = when (selectedSpeedTier) {
+                ChargingEffectRenderer.TIER_FAST -> config.chargingStyleFast
+                ChargingEffectRenderer.TIER_SUPER_FAST -> config.chargingStyleSuperFast
+                else -> config.chargingStyleNormal
+            }
+            val tierTitle = when (selectedSpeedTier) {
+                ChargingEffectRenderer.TIER_FAST -> "Fast Charging Effect"
+                ChargingEffectRenderer.TIER_SUPER_FAST -> "Super Fast (PPS) Effect"
+                else -> "Normal Charging Effect"
+            }
+            StudioDropdownSelector(
+                title = tierTitle,
+                options = chargingStyles,
+                selectedKey = activeTierStyle,
+                isEnabled = isEnabled,
+                onSelect = { style ->
+                    val updated = when (selectedSpeedTier) {
+                        ChargingEffectRenderer.TIER_FAST -> config.copy(chargingStyleFast = style)
+                        ChargingEffectRenderer.TIER_SUPER_FAST -> config.copy(chargingStyleSuperFast = style)
+                        else -> config.copy(chargingStyleNormal = style)
+                    }
+                    onConfigChanged(updated)
+                    if (style != "off") onPreview(selectedSpeedTier)
+                }
+            )
+        }
+
+        if (anyActive) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Charging Effect Layer",
+                color = AppColors.TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            val layerOptions = remember {
+                listOf(
+                    "both" to "Both",
+                    "bg_only" to "BG Only",
+                    "subject_only" to "Subject PNG"
+                )
+            }
+            StudioSegmentedCapsule(
+                options = layerOptions,
+                selectedKey = config.chargingLayer,
+                isEnabled = isEnabled,
+                onSelect = { layerKey ->
+                    onConfigChanged(config.copy(chargingLayer = layerKey))
+                    val previewTier = if (config.chargingSpeedModeEnabled) selectedSpeedTier else ChargingEffectRenderer.TIER_DEFAULT
+                    onPreview(previewTier)
+                }
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            val durSec = config.chargingDurationMs.coerceIn(1000, 5000) / 1000f
+            DepthSliderRow(
+                label = "Charging Duration",
+                valueText = String.format("%.1fs", durSec),
+                value = config.chargingDurationMs.coerceIn(1000, 5000).toFloat(),
+                min = 1000f,
+                max = 5000f,
+                isEnabled = isEnabled,
+                onValueChange = { raw ->
+                    val snapped = ((raw / 500f).roundToInt() * 500).coerceIn(1000, 5000)
+                    if (snapped != config.chargingDurationMs) {
+                        onConfigChanged(config.copy(chargingDurationMs = snapped))
+                    }
+                },
+                onReset = {
+                    onConfigChanged(config.copy(chargingDurationMs = 2000))
+                    val previewTier = if (config.chargingSpeedModeEnabled) selectedSpeedTier else ChargingEffectRenderer.TIER_DEFAULT
+                    onPreview(previewTier)
+                }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            if (!config.chargingSpeedModeEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .liquidGlass(shape = RoundedCornerShape(50), isSelected = true)
+                            .clickable(enabled = isEnabled) { onPreview(ChargingEffectRenderer.TIER_DEFAULT) }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Preview Charging",
+                            tint = AppColors.AccentGold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Preview Charging",
+                            color = AppColors.AccentGold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        ChargingEffectRenderer.TIER_NORMAL to "▶ Normal",
+                        ChargingEffectRenderer.TIER_FAST to "▶ Fast",
+                        ChargingEffectRenderer.TIER_SUPER_FAST to "▶ Super Fast"
+                    ).forEach { (tier, label) ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .liquidGlass(shape = RoundedCornerShape(50), isSelected = selectedSpeedTier == tier)
+                                .clickable(enabled = isEnabled) {
+                                    selectedSpeedTier = tier
+                                    onPreview(tier)
+                                }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = AppColors.AccentGold,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
     }

@@ -3,27 +3,29 @@ package com.dipesht16.riftwalls.ui.screens
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,12 +33,16 @@ import com.dipesht16.riftwalls.data.model.WallpaperConfig
 import com.dipesht16.riftwalls.data.model.WallpaperData
 import com.dipesht16.riftwalls.service.BitmapLoader
 import com.dipesht16.riftwalls.service.HomeMorphRenderer
+import com.dipesht16.riftwalls.ui.components.DepthSliderPairRow
 import com.dipesht16.riftwalls.ui.components.DepthSliderRow
 import com.dipesht16.riftwalls.ui.components.FontFamilyPickerSection
-import com.dipesht16.riftwalls.ui.components.ImageColorPickerDialog
-import com.dipesht16.riftwalls.ui.components.PickFromImageButton
+import com.dipesht16.riftwalls.ui.components.LocalStudioWallpaperPath
 import com.dipesht16.riftwalls.ui.components.StudioColorPickerRow
+import com.dipesht16.riftwalls.ui.components.StudioDropdownSelector
+import com.dipesht16.riftwalls.ui.components.StudioExpandableSection
+import com.dipesht16.riftwalls.ui.components.StudioSegmentedCapsule
 import com.dipesht16.riftwalls.ui.components.StudioToggleRow
+import com.dipesht16.riftwalls.ui.components.UnlockControlsHint
 import com.dipesht16.riftwalls.ui.components.liquidGlass
 import com.dipesht16.riftwalls.ui.theme.AppColors
 import kotlinx.coroutines.Dispatchers
@@ -88,16 +94,13 @@ fun HomeClockTabContent(
     lockImagePath: String? = null
 ) {
     val context = LocalContext.current
-    var showImageColorPicker by remember { mutableStateOf(false) }
-    var activePickerImagePath by remember { mutableStateOf<String?>(null) }
+    val haptic = LocalHapticFeedback.current
     var homeBgRefresh by remember { mutableIntStateOf(0) }
 
     val homeBgPath = remember(homeBgRefresh, config.homeBackgroundPath) {
         WallpaperConfig.getHomeBackgroundPath(context)?.takeIf { File(it).exists() }
     }
-    val hasPickerImage = remember(homeBgPath, lockImagePath) {
-        homeBgPath != null || (lockImagePath != null && File(lockImagePath).exists())
-    }
+    val activeSwatchPath = homeBgPath ?: lockImagePath
 
     val clockMorphStyles = remember {
         listOf(
@@ -123,208 +126,261 @@ fun HomeClockTabContent(
         )
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
-    ) {
-        SectionHeader("Unlock Morph")
-        StudioToggleRow(
-            label = "Home Screen Morph Clock",
-            subtitle = "Apply to Home & Lock Screen to use",
-            checked = config.homeMorphEnabled,
-            isEnabled = isEnabled,
-            onCheckedChange = { onConfigChanged(config.copy(homeMorphEnabled = it)) }
-        )
-        Spacer(Modifier.height(10.dp))
-        ChipRow(listOf("Lock", "Home", "▶ Preview Unlock Morph"), null, isEnabled) {
-            when (it) {
-                "Lock" -> onShow(0f)
-                "Home" -> onShow(1f)
-                else -> onPlay()
-            }
-        }
-        Label("Clock Morph Animation")
-        KeyedChipRow(clockMorphStyles, config.homeClockMorphStyle, isEnabled) { style ->
-            onConfigChanged(config.copy(homeClockMorphStyle = style))
-            onPlay()
-        }
-        Label("Wallpaper Morph Animation")
-        KeyedChipRow(wallpaperMorphStyles, config.homeWallpaperMorphStyle, isEnabled) { style ->
-            onConfigChanged(config.copy(homeWallpaperMorphStyle = style))
-            onPlay()
-        }
-        Label("Morph Duration")
-        ChipRow(listOf("0.4s", "0.6s", "0.7s", "0.8s", "1.0s", "1.5s"), "${config.morphDurationMs / 1000f}s", isEnabled) {
-            onConfigChanged(config.copy(morphDurationMs = (it.dropLast(1).toFloat() * 1000).roundToInt()))
-            onPlay()
-        }
+    CompositionLocalProvider(LocalStudioWallpaperPath provides activeSwatchPath) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            StudioToggleRow(
+                label = "Home Screen Morph Clock",
+                subtitle = "Apply to Home & Lock Screen to morph seamlessly on unlock",
+                checked = config.homeMorphEnabled,
+                isEnabled = isEnabled,
+                onCheckedChange = { onConfigChanged(config.copy(homeMorphEnabled = it)) }
+            )
 
-        SectionDivider()
-        SectionHeader("Home Wallpaper")
-        SeparateHomeWallpaperRow(onMessage = { msg ->
-            homeBgRefresh++
-            onMessage(msg)
-        })
-
-        SectionDivider()
-        SectionHeader("Position & Size")
-        fun percent(v: Float) = "${(v * 100).roundToInt()}%"
-        DepthSliderRow("Position X", percent(config.homeClockX), config.homeClockX, 0f, 1f, isEnabled,
-            { onShow(1f); onConfigChanged(config.copy(homeClockX = it)) },
-            { onConfigChanged(config.copy(homeClockX = 0.5f)) })
-        Spacer(Modifier.height(10.dp))
-        DepthSliderRow("Position Y", percent(config.homeClockY), config.homeClockY, 0.05f, 0.95f, isEnabled,
-            { onShow(1f); onConfigChanged(config.copy(homeClockY = it)) },
-            { onConfigChanged(config.copy(homeClockY = 0.48f)) })
-        Spacer(Modifier.height(10.dp))
-        DepthSliderRow("Size", percent(config.homeClockSize), config.homeClockSize, 0.05f, 0.40f, isEnabled,
-            { onShow(1f); onConfigChanged(config.copy(homeClockSize = it)) },
-            { onConfigChanged(config.copy(homeClockSize = 0.13f)) })
-        Spacer(Modifier.height(10.dp))
-        DepthSliderRow("Vertical Stretch", String.format("%.2fx", config.homeClockStretch), config.homeClockStretch, 0.6f, 3f, isEnabled,
-            { onShow(1f); onConfigChanged(config.copy(homeClockStretch = it)) },
-            { onConfigChanged(config.copy(homeClockStretch = 1f)) })
-        Spacer(Modifier.height(10.dp))
-        DepthSliderRow("Opacity", percent(config.homeClockOpacity), config.homeClockOpacity, 0.1f, 1f, isEnabled,
-            { onShow(1f); onConfigChanged(config.copy(homeClockOpacity = it)) },
-            { onConfigChanged(config.copy(homeClockOpacity = 1f)) })
-
-        SectionDivider()
-        SectionHeader("Style & Font")
-        Label("Clock Format")
-        ChipRow(listOf("HH:MM", "HH.MM", "HH MM", "HHMM"), config.homeClockFormat, isEnabled) {
-            onShow(1f); onConfigChanged(config.copy(homeClockFormat = it))
-        }
-
-        Spacer(Modifier.height(14.dp))
-        StudioColorPickerRow(
-            title = "Color",
-            selectedColor = config.homeClockColor,
-            defaultColor = -1,
-            isEnabled = isEnabled,
-            onColorSelected = {
-                onShow(1f)
-                onConfigChanged(config.copy(homeClockColor = it))
-            }
-        )
-        Spacer(Modifier.height(8.dp))
-        PickFromImageButton(
-            label = if (homeBgPath != null) "Pick Color from Home Wallpaper" else "Pick Color from Image",
-            isEnabled = isEnabled && hasPickerImage,
-            onClick = {
-                val latestHome = WallpaperConfig.getHomeBackgroundPath(context)?.takeIf { File(it).exists() }
-                activePickerImagePath = latestHome ?: lockImagePath
-                if (activePickerImagePath != null) showImageColorPicker = true
-            }
-        )
-
-        Spacer(Modifier.height(10.dp))
-        StudioToggleRow("Outline", "Hollow digits", config.homeClockOutline, isEnabled) {
-            onShow(1f); onConfigChanged(config.copy(homeClockOutline = it))
-        }
-        StudioToggleRow("Shadow", "Soft shadow behind digits", config.homeClockShadow, isEnabled) {
-            onShow(1f); onConfigChanged(config.copy(homeClockShadow = it))
-        }
-        Spacer(Modifier.height(10.dp))
-        FontFamilyPickerSection(
-            title = "Home Clock Font",
-            selectedFontId = config.homeFontFamily,
-            previewText = "12:45",
-            isEnabled = isEnabled,
-            onReset = { onConfigChanged(config.copy(homeFontFamily = "Roboto")) },
-            onFontSelected = { onShow(1f); onConfigChanged(config.copy(homeFontFamily = it)) }
-        )
-    }
-
-    if (showImageColorPicker && activePickerImagePath != null) {
-        ImageColorPickerDialog(
-            imagePath = activePickerImagePath,
-            initialColor = config.homeClockColor,
-            onDismiss = { showImageColorPicker = false },
-            onColorPicked = { picked ->
-                showImageColorPicker = false
-                onShow(1f)
-                onConfigChanged(config.copy(homeClockColor = picked))
-            }
-        )
-    }
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        color = AppColors.TextPrimary,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Bold
-    )
-    Spacer(Modifier.height(8.dp))
-}
-
-@Composable
-private fun SectionDivider() {
-    Spacer(Modifier.height(16.dp))
-    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-    Spacer(Modifier.height(14.dp))
-}
-
-@Composable
-private fun Label(text: String) {
-    Spacer(Modifier.height(12.dp))
-    Text(text, color = AppColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    Spacer(Modifier.height(6.dp))
-}
-
-@Composable
-private fun ChipRow(options: List<String>, selected: String?, isEnabled: Boolean, onPick: (String) -> Unit) {
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.forEach { option ->
-            val isSelected = option == selected
-            Box(
-                Modifier.clip(RoundedCornerShape(14.dp))
-                    .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = isSelected)
-                    .clickable(enabled = isEnabled) { onPick(option) }
-                    .padding(horizontal = 14.dp, vertical = 9.dp)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    option,
-                    color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
-                    fontSize = 12.5.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                listOf("Lock" to 0f, "Home" to 1f).forEach { (label, prog) ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .liquidGlass(shape = RoundedCornerShape(50), surfaceAlpha = 0.14f)
+                            .clickable(enabled = isEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onShow(prog)
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = AppColors.TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .clip(RoundedCornerShape(50))
+                        .liquidGlass(shape = RoundedCornerShape(50), isSelected = true)
+                        .clickable(enabled = isEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onPlay()
+                        }
+                        .padding(vertical = 8.dp, horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Preview Unlock Morph",
+                        tint = AppColors.AccentGold,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Preview Morph",
+                        color = AppColors.AccentGold,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            val morphSummary = "${clockMorphStyles.firstOrNull { it.first == config.homeClockMorphStyle }?.second ?: "Default"} • ${wallpaperMorphStyles.firstOrNull { it.first == config.homeWallpaperMorphStyle }?.second ?: "Default"}"
+            StudioExpandableSection(
+                title = "Unlock Morph Animations",
+                subtitle = "Independent clock & wallpaper unlock morph styles",
+                badgeText = morphSummary,
+                isActive = config.homeMorphEnabled,
+                initiallyExpanded = true
+            ) {
+                Spacer(Modifier.height(8.dp))
+                StudioDropdownSelector(
+                    title = "Clock Morph Animation",
+                    options = clockMorphStyles,
+                    selectedKey = config.homeClockMorphStyle,
+                    isEnabled = isEnabled,
+                    onSelect = { style ->
+                        onConfigChanged(config.copy(homeClockMorphStyle = style))
+                        onPlay()
+                    }
+                )
+                Spacer(Modifier.height(10.dp))
+                StudioDropdownSelector(
+                    title = "Wallpaper Morph Animation",
+                    options = wallpaperMorphStyles,
+                    selectedKey = config.homeWallpaperMorphStyle,
+                    isEnabled = isEnabled,
+                    onSelect = { style ->
+                        onConfigChanged(config.copy(homeWallpaperMorphStyle = style))
+                        onPlay()
+                    }
+                )
+                Spacer(Modifier.height(12.dp))
+                val morphSec = config.morphDurationMs.coerceIn(400, 1500) / 1000f
+                DepthSliderRow(
+                    label = "Morph Duration",
+                    valueText = String.format("%.1fs", morphSec),
+                    value = config.morphDurationMs.coerceIn(400, 1500).toFloat(),
+                    min = 400f,
+                    max = 1500f,
+                    isEnabled = isEnabled,
+                    onValueChange = { raw ->
+                        val snapped = ((raw / 100f).roundToInt() * 100).coerceIn(400, 1500)
+                        if (snapped != config.morphDurationMs) {
+                            onConfigChanged(config.copy(morphDurationMs = snapped))
+                        }
+                    },
+                    onReset = {
+                        onConfigChanged(config.copy(morphDurationMs = 700))
+                        onPlay()
+                    }
                 )
             }
-        }
-    }
-}
 
-@Composable
-private fun KeyedChipRow(
-    options: List<Pair<String, String>>,
-    selectedKey: String,
-    isEnabled: Boolean,
-    onPick: (String) -> Unit
-) {
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.forEach { (key, label) ->
-            val isSelected = key == selectedKey
-            Box(
-                Modifier.clip(RoundedCornerShape(14.dp))
-                    .liquidGlass(shape = RoundedCornerShape(14.dp), isSelected = isSelected)
-                    .clickable(enabled = isEnabled) { onPick(key) }
-                    .padding(horizontal = 14.dp, vertical = 9.dp)
+            Spacer(Modifier.height(14.dp))
+            StudioExpandableSection(
+                title = "Home Wallpaper",
+                subtitle = if (homeBgPath != null) "Custom Home photo active" else "Optional separate background for Home Screen",
+                badgeText = if (homeBgPath != null) "Custom" else "Same as Lock",
+                isActive = homeBgPath != null,
+                initiallyExpanded = false
             ) {
-                Text(
-                    label,
-                    color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
-                    fontSize = 12.5.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                Spacer(Modifier.height(4.dp))
+                SeparateHomeWallpaperRow(onMessage = { msg ->
+                    homeBgRefresh++
+                    onMessage(msg)
+                })
+            }
+
+            Spacer(Modifier.height(14.dp))
+            fun percent(v: Float) = "${(v * 100).roundToInt()}%"
+            StudioExpandableSection(
+                title = "Position & Size",
+                subtitle = "Placement, scale, stretch & opacity on Home Screen",
+                badgeText = percent(config.homeClockSize),
+                isActive = config.homeMorphEnabled,
+                initiallyExpanded = false
+            ) {
+                Spacer(Modifier.height(8.dp))
+                DepthSliderPairRow(
+                    leftLabel = "Pos X",
+                    leftValueText = percent(config.homeClockX),
+                    leftValue = config.homeClockX,
+                    leftMin = 0f,
+                    leftMax = 1f,
+                    leftEnabled = isEnabled,
+                    onLeftChange = { onShow(1f); onConfigChanged(config.copy(homeClockX = it)) },
+                    onLeftReset = { onShow(1f); onConfigChanged(config.copy(homeClockX = 0.5f)) },
+                    rightLabel = "Pos Y",
+                    rightValueText = percent(config.homeClockY),
+                    rightValue = config.homeClockY,
+                    rightMin = 0.05f,
+                    rightMax = 0.95f,
+                    rightEnabled = isEnabled,
+                    onRightChange = { onShow(1f); onConfigChanged(config.copy(homeClockY = it)) },
+                    onRightReset = { onShow(1f); onConfigChanged(config.copy(homeClockY = 0.48f)) }
+                )
+                Spacer(Modifier.height(12.dp))
+                DepthSliderRow(
+                    label = "Size",
+                    valueText = percent(config.homeClockSize),
+                    value = config.homeClockSize,
+                    min = 0.05f,
+                    max = 0.40f,
+                    isEnabled = isEnabled,
+                    onValueChange = { onShow(1f); onConfigChanged(config.copy(homeClockSize = it)) },
+                    onReset = { onShow(1f); onConfigChanged(config.copy(homeClockSize = 0.13f)) }
+                )
+                Spacer(Modifier.height(12.dp))
+                DepthSliderPairRow(
+                    leftLabel = "Stretch",
+                    leftValueText = String.format("%.2fx", config.homeClockStretch),
+                    leftValue = config.homeClockStretch,
+                    leftMin = 0.6f,
+                    leftMax = 3f,
+                    leftEnabled = isEnabled,
+                    onLeftChange = { onShow(1f); onConfigChanged(config.copy(homeClockStretch = it)) },
+                    onLeftReset = { onShow(1f); onConfigChanged(config.copy(homeClockStretch = 1f)) },
+                    rightLabel = "Opacity",
+                    rightValueText = percent(config.homeClockOpacity),
+                    rightValue = config.homeClockOpacity,
+                    rightMin = 0.1f,
+                    rightMax = 1f,
+                    rightEnabled = isEnabled,
+                    onRightChange = { onShow(1f); onConfigChanged(config.copy(homeClockOpacity = it)) },
+                    onRightReset = { onShow(1f); onConfigChanged(config.copy(homeClockOpacity = 1f)) }
                 )
             }
+
+            Spacer(Modifier.height(14.dp))
+            StudioExpandableSection(
+                title = "Style, Color & Font",
+                subtitle = "Clock format, color palette, outline, shadow & typeface",
+                badgeText = config.homeClockFormat,
+                isActive = config.homeMorphEnabled,
+                initiallyExpanded = false
+            ) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Clock Format",
+                    color = AppColors.TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(6.dp))
+                val homeFormats = remember {
+                    listOf("HH:MM" to "12:30", "HH.MM" to "12.30", "HH MM" to "12 30", "HHMM" to "1230")
+                }
+                StudioSegmentedCapsule(
+                    options = homeFormats,
+                    selectedKey = config.homeClockFormat,
+                    isEnabled = isEnabled,
+                    onSelect = { onShow(1f); onConfigChanged(config.copy(homeClockFormat = it)) }
+                )
+                Spacer(Modifier.height(16.dp))
+                StudioColorPickerRow(
+                    title = "Clock Color",
+                    selectedColor = config.homeClockColor,
+                    defaultColor = -1,
+                    isEnabled = isEnabled,
+                    onColorSelected = {
+                        onShow(1f)
+                        onConfigChanged(config.copy(homeClockColor = it))
+                    }
+                )
+                Spacer(Modifier.height(10.dp))
+                StudioToggleRow("Outline", "Hollow digits", config.homeClockOutline, isEnabled) {
+                    onShow(1f); onConfigChanged(config.copy(homeClockOutline = it))
+                }
+                StudioToggleRow("Shadow", "Soft shadow behind digits", config.homeClockShadow, isEnabled) {
+                    onShow(1f); onConfigChanged(config.copy(homeClockShadow = it))
+                }
+                Spacer(Modifier.height(14.dp))
+                FontFamilyPickerSection(
+                    title = "Home Clock Font",
+                    selectedFontId = config.homeFontFamily,
+                    previewText = "12:45",
+                    isEnabled = isEnabled,
+                    onReset = { onShow(1f); onConfigChanged(config.copy(homeFontFamily = "Roboto")) },
+                    onFontSelected = { onShow(1f); onConfigChanged(config.copy(homeFontFamily = it)) }
+                )
+            }
+
+            if (!isEnabled) UnlockControlsHint()
         }
     }
 }
