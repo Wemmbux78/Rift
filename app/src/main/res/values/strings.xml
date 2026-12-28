@@ -338,4 +338,15 @@
     <string name="settings_email_copied">Email copied to clipboard</string>
     <string name="settings_made_by">Made by 사힐 바르드와즈</string>
     <string name="action_retry">Retry</string>
+
+    <!-- New Studio UI & 3D Coverflow strings -->
+    <string name="color_from_image">Colors from Image</string>
+    <string name="color_recent">Recent Colors</string>
+    <string name="studio_style_shadow">Style &amp; Shadow</string>
+    <string name="studio_wake_section_title">Screen Wake-Up Animation</string>
+    <string name="studio_enable_wake_anim">Enable Wake-Up Animation</string>
+    <string name="studio_enable_wake_anim_sub">Animate clock, subject &amp; background on screen wake</string>
+    <string name="settings_coverflow_title">3D Coverflow Collection</string>
+    <string name="settings_coverflow_on">Infinite 3D carousel in Collection tab</string>
+    <string name="settings_coverflow_off">Classic 2-column category grid</string>
 </resources>
